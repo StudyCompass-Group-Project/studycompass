@@ -123,9 +123,34 @@ empty courses, duplicate approval, multiple courses, draft restoration, storage
 failures, corrupted data, time-zone mismatch, and cancellation, plus the existing
 auth, calendar, and availability tests.
 
-Browser checks verified adding an availability block and continuing to the new
-upload page. The subsequent file-picker test stalled and was interrupted;
-end-to-end upload/review/calendar interaction and responsive visual inspection
-remain to be verified in a local browser. Suggested check: select a PDF, edit a
-title/date, remove a sample deadline, refresh and resume, confirm, and verify the
-exact resulting calendar items while the availability block remains visible.
+Browser verification completed on November 29, 2026 in Chromium:
+
+- Added a recurring availability block, selected a PDF, and reached manual review.
+- Edited course details, topics, deadline titles and dates; added a deadline;
+  removed a sample deadline and checked undo. Required-field validation focused
+  the incomplete deadline, and approval required the review checkbox. Further
+  edits cleared that checkbox.
+- Refreshed the review, confirmed that edits and removals survived, and
+  reattached the original PDF. Visiting the calendar before approval showed
+  only the availability block. Returning through Upload Syllabus and Resume
+  review retained the draft.
+- Approved three deadlines and verified their exact titles, dates, unspecified
+  times, and event details. The removed deadline stayed absent, and the recurring
+  availability block remained. Calendar refresh, month/week switching, search,
+  and the expandable course details worked.
+- Rejected an unsupported text file with a visible error and disabled Continue.
+  Selected a PNG and verified the image preview rendered. Approved a second
+  course with no deadlines without removing the first course's three deadlines.
+- Checked upload and review in 390 px and 768 px iframe viewports (375 px and
+  753 px usable widths with scrollbars). Neither page overflowed horizontally;
+  the phone layout stacked the source and review fields. Completed the second
+  review through the phone-width form. This is a responsive Chromium check,
+  not physical-device or Safari testing.
+- Fixed the dashboard upload links' text contrast: the generic link color had
+  overridden the dark button style. Both links now use white text on #111.
+
+The cloud browser did not render the embedded PDF contents, so the native PDF
+viewer and its open-original fallback still need a check in a local browser.
+PDF selection, refresh reattachment, and the review/calendar flow were verified;
+image source rendering was visually verified. Actual LLM extraction remains
+intentionally deferred.

@@ -99,7 +99,7 @@
   background: var(--sc-soft);
   border-color: #bbb;
 }
-.sc-button-dark {
+.sc-dashboard .sc-button-dark {
   background: #111;
   color: #fff;
   border-color: #111;
