@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
+import WorkspaceNavigation from '../components/navigation/WorkspaceNavigation.jsx';
 
 export default function SettingsDashboard() {
+  useEffect(() => {
+    document.title = 'StudyCompass | Settings';
+    document.getElementById('settings-heading')?.focus();
+  }, []);
   const [autoExport, setAutoExport] = useState(true);
   const [urgentAlerts, setUrgentAlerts] = useState(true);
   const [activeTheme, setActiveTheme] = useState('light');
@@ -9,7 +14,7 @@ export default function SettingsDashboard() {
   return (
     <div className="bg-[#f9f9fa] font-['Inter'] text-[0.875rem] leading-[1.375rem] text-[#1a1c1d] antialiased min-h-screen">
       {/* Sidebar Navigation */}
-      <aside className="fixed left-0 top-0 bottom-0 w-72 bg-[#ffffff] z-50 flex flex-col justify-between py-[1.5rem] px-[1rem] shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+      <aside className="fixed left-0 top-0 bottom-0 w-72 bg-[#ffffff] z-50 hidden lg:flex flex-col justify-between py-[1.5rem] px-[1rem] shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
         <div className="flex flex-col gap-[1.5rem]">
           {/* Logo & Branding */}
           <div className="flex items-center gap-[0.5rem] px-[0.5rem]">
@@ -30,47 +35,16 @@ export default function SettingsDashboard() {
 
           {/* Action Button */}
           <div className="px-[0.25rem]">
-            <button
+            <a href="#/syllabus-upload"
               className="w-full flex items-center justify-center gap-[0.5rem] bg-[#000000] text-[#ffffff] font-medium text-[0.875rem] py-[0.5rem] px-[1rem] rounded-lg hover:bg-[#1c1b1b] hover:text-[#858383] transition-all active:scale-[0.98]"
-              type="button"
             >
               <span className="material-symbols-outlined text-[1.125rem]">add</span>
               <span>Upload Syllabus</span>
-            </button>
+            </a>
           </div>
 
           {/* Nav Items */}
-          <nav className="flex flex-col gap-[0.25rem]">
-            <a
-              className="flex items-center gap-[1rem] px-[1rem] py-[0.5rem] rounded-lg text-[#444748] hover:bg-[#eeeeef] hover:text-[#1a1c1d] transition-all font-medium text-[0.875rem]"
-              href="#"
-            >
-              <span className="material-symbols-outlined text-[1.25rem]">calendar_today</span>
-              <span>Calendar Dashboard</span>
-            </a>
-            <a
-              className="flex items-center gap-[1rem] px-[1rem] py-[0.5rem] rounded-lg text-[#444748] hover:bg-[#eeeeef] hover:text-[#1a1c1d] transition-all font-medium text-[0.875rem]"
-              href="#"
-            >
-              <span className="material-symbols-outlined text-[1.25rem]">book_2</span>
-              <span>My Courses</span>
-            </a>
-            <a
-              className="flex items-center gap-[1rem] px-[1rem] py-[0.5rem] rounded-lg text-[#444748] hover:bg-[#eeeeef] hover:text-[#1a1c1d] transition-all font-medium text-[0.875rem]"
-              href="#"
-            >
-              <span className="material-symbols-outlined text-[1.25rem]">schedule</span>
-              <span>Study Availability</span>
-            </a>
-            <a
-              aria-current="page"
-              className="flex items-center gap-[1rem] px-[1rem] py-[0.5rem] rounded-lg transition-all bg-[#1c1b1b] text-[#858383] font-medium text-[0.875rem]"
-              href="#"
-            >
-              <span className="material-symbols-outlined text-[1.25rem]">tune</span>
-              <span>Settings</span>
-            </a>
-          </nav>
+          <WorkspaceNavigation current="settings" />
         </div>
 
         {/* Sidebar Footer User Info */}
@@ -105,9 +79,9 @@ export default function SettingsDashboard() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="pl-72">
+      <div className="lg:pl-72">
         {/* Header Bar */}
-        <header className="fixed top-0 left-72 right-0 h-16 bg-[#f9f9fa]/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-[2.5rem]">
+        <header className="sticky top-0 h-16 bg-[#f9f9fa]/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between gap-4 px-4 md:px-8">
           <div className="flex items-center gap-[1rem] flex-1 max-w-lg">
             <div className="relative w-full">
               <span className="material-symbols-outlined absolute left-[1rem] top-1/2 -translate-y-1/2 text-[#444748] text-[1.125rem]">
@@ -120,7 +94,7 @@ export default function SettingsDashboard() {
               />
             </div>
           </div>
-          <div className="flex items-center gap-[1rem]">
+          <div className="hidden items-center gap-[1rem] sm:flex">
             <div className="flex items-center gap-[0.25rem] bg-[#f3f3f4] px-[1rem] py-[0.25rem] rounded-lg ring-1 ring-[#c4c7c7]">
               <span className="material-symbols-outlined text-[#5f5e61] text-[1.125rem]">school</span>
               <span className="font-semibold text-[0.75rem] text-[#1a1c1d] uppercase tracking-wider">
@@ -151,28 +125,32 @@ export default function SettingsDashboard() {
             />
           </div>
         </header>
+        <WorkspaceNavigation current="settings" mobile />
 
         {/* Page Container */}
-        <main className="relative pt-16 bg-[#f9f9fa] min-h-screen w-full px-[2.5rem] py-[2.5rem]">
+        <main className="relative bg-[#f9f9fa] min-h-screen w-full px-4 py-6 md:px-8 md:py-10">
           <div className="flex flex-col w-full">
+            <p className="mb-6 rounded-lg border border-gray-200 bg-white p-4 text-gray-600">
+              Settings preview. Changes are not saved, and calendar sync is not connected.
+            </p>
             {/* Page Header Banner */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-[1rem] mb-[2.5rem] pb-[1.5rem] bg-[#f3f3f4]/40 p-[1.5rem] rounded-xl">
+            <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-[1rem] mb-[2.5rem] pb-[1.5rem] bg-[#f3f3f4]/40 p-[1.5rem] rounded-xl">
               <div className="flex flex-col gap-[0.25rem] max-w-2xl">
                 <div className="flex items-center gap-[0.25rem] text-[#5f5e61] text-[0.75rem] uppercase tracking-widest">
                   <span className="material-symbols-outlined text-[1rem]">tune</span>
                   <span>Preferences • System 02</span>
                 </div>
-                <h1 className="font-bold text-[2.25rem] leading-none text-[#1a1c1d] tracking-tight">
+                <h1 id="settings-heading" tabIndex={-1} className="font-bold text-[2.25rem] leading-none text-[#1a1c1d] tracking-tight">
                   Account Settings &amp; Integrations
                 </h1>
                 <p className="text-[0.875rem] text-[#5f5e61] mt-[0.25rem]">
                   Manage calendar synchronization, appearance customization, and academic notification rules.
                 </p>
               </div>
-              <div className="flex items-center gap-[0.5rem] shrink-0">
+              <div className="flex flex-wrap items-center gap-[0.5rem] shrink-0">
                 <div className="flex items-center gap-[0.25rem] px-[1rem] py-[0.25rem] rounded-full bg-[#eeeeef] text-[#5f5e61] text-[0.75rem]">
                   <span className="w-2 h-2 rounded-full bg-[#000000] animate-pulse"></span>
-                  <span>Cloud Sync: Active</span>
+                  <span>Calendar sync: not connected</span>
                 </div>
                 <button
                   className="flex items-center gap-[0.25rem] bg-[#000000] text-[#ffffff] px-[1rem] py-[0.25rem] rounded-lg font-medium text-[0.875rem] hover:bg-[#1c1b1b] transition-all active:scale-[0.98]"

@@ -1,0 +1,61 @@
+import Icon from './Icon.jsx'
+
+export default function DashboardSidebar({ isDemo, availabilityEnabled = false, syllabusEnabled = false }) {
+  return (
+    <aside className="sc-sidebar">
+      <a
+        className="sc-brand"
+        href={availabilityEnabled ? '#/calendar-dashboard' : '#calendar-dashboard'}
+        aria-label="StudyCompass calendar dashboard"
+      >
+        <Icon name="compass" size={32} />
+        <span>
+          <strong>StudyCompass</strong>
+          <small>ACADEMIC OS</small>
+        </span>
+      </a>
+      {syllabusEnabled ? <a className="sc-button sc-button-dark sc-upload" href="#/syllabus-upload"><Icon name="plus" size={17} /> Upload Syllabus</a> : <button
+        className="sc-button sc-button-dark sc-upload"
+        type="button"
+        disabled
+        title="Syllabus upload will be connected in a later task"
+      >
+        <Icon name="plus" size={17} /> Upload Syllabus
+      </button>}
+      <nav aria-label="Main navigation" className="sc-navigation">
+        <a href={availabilityEnabled ? '#/calendar-dashboard' : '#calendar-dashboard'} aria-current="page">
+          <Icon name="calendar" />
+          Calendar Dashboard
+        </a>
+        <a href="#/courses">
+          <Icon name="book" />
+          My Courses
+        </a>
+        {availabilityEnabled ? <a href="#/onboarding-study-availability">
+          <Icon name="clock" /> Study Availability
+        </a> : <button
+          type="button"
+          disabled
+          title="Availability page is in development"
+        >
+          <Icon name="clock" />
+          Study Availability
+        </button>}
+        <a href="#/settings">
+          <Icon name="settings" />
+          Settings
+        </a>
+      </nav>
+      <p className="sc-nav-note">Local preview · Account storage is not connected yet.</p>
+      <div className="sc-profile">
+        <span className="sc-avatar">
+          <Icon name="book" />
+        </span>
+        <div>
+          <strong>{isDemo ? 'Student preview' : 'StudyCompass'}</strong>
+          <small>Your academic workspace</small>
+        </div>
+      </div>
+    </aside>
+  )
+}
