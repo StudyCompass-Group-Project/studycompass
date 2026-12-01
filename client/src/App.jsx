@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import UserLogin from './pages/UserLogin.jsx'
 import OnboardingStudyAvailability from './pages/OnboardingStudyAvailability.jsx'
 import CalendarDashboard from './pages/CalendarDashboard.jsx'
@@ -8,35 +8,104 @@ import Courses from './pages/courses.jsx'
 import StudyCompassSettings from './pages/StudyCompassSettings.jsx'
 import { readAvailability, writeAvailability } from './utils/availability.js'
 import { approveSyllabus, emptySyllabusState, readSyllabusState, syllabusCalendarEvents, writeSyllabusState } from './utils/syllabus.js'
+import { authApi } from './services/authApi.js'
+import { createAccountStorage, initialWorkspaceRoute, workspaceRoutes } from './utils/accountStorage.js'
+import { SessionContext } from './components/auth/SessionContext.jsx'
+import './components/auth/SessionControls.css'
 
-const routes = ['login', 'onboarding-study-availability', 'calendar-dashboard', 'syllabus-upload', 'syllabus-review', 'courses', 'settings']
 const routeFromHash = () => window.location.hash.replace(/^#\//, '')
 
 export default function App() {
-  // One availability source feeds both pages. The planner must use these same
-  // blocks with utils/availability.js, rather than maintain a second copy.
-  const [availability, setAvailability] = useState(() => readAvailability())
-  const [syllabus, setSyllabus] = useState(() => readSyllabusState())
-  const [sourceFile, setSourceFile] = useState(null)
-  const [syllabusSaveError, setSyllabusSaveError] = useState('')
-  const [route, setRoute] = useState(() =>
-    routes.includes(routeFromHash()) ? routeFromHash() : 'login',
-  )
+  const [session, setSession] = useState({ status: 'loading', user: null, error: '' })
+  const [retry, setRetry] = useState(0)
+  const [logoutPending, setLogoutPending] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  const loggingOut = useRef(false)
 
   useEffect(() => {
+    const controller = new AbortController()
+    authApi.restoreSession({ signal: controller.signal }).then(user => {
+      if (!controller.signal.aborted) setSession({ status: user ? 'authenticated' : 'anonymous', user, error: '' })
+    }).catch(error => {
+      if (!controller.signal.aborted) setSession({ status: 'error', user: null, error: error.message })
+    })
+    return () => controller.abort()
+  }, [retry])
+
+  async function authenticate(action, values) {
+    const user = await action(values)
+    setLogoutError('')
+    setSession({ status: 'authenticated', user, error: '' })
+  }
+
+  async function logout() {
+    if (loggingOut.current) return
+    loggingOut.current = true
+    setLogoutPending(true)
+    setLogoutError('')
+    try {
+      await authApi.signOut()
+      setSession({ status: 'anonymous', user: null, error: '' })
+      window.location.hash = '/login'
+    } catch (error) {
+      setLogoutError(error.message)
+    } finally {
+      loggingOut.current = false
+      setLogoutPending(false)
+    }
+  }
+
+  if (session.status === 'loading' || session.status === 'error') {
+    return <main className="sc-session-status"><div>
+      <h1>StudyCompass</h1>
+      {session.status === 'loading' ? <p role="status">Checking your session…</p> : <>
+        <p role="alert">{session.error}</p>
+        <button type="button" onClick={() => {
+          setSession({ status: 'loading', user: null, error: '' })
+          setRetry(current => current + 1)
+        }}>Retry connection</button>
+      </>}
+    </div></main>
+  }
+  if (!session.user) return <UserLogin
+    onSignIn={values => authenticate(authApi.signIn, values)}
+    onRegister={values => authenticate(authApi.registerAndSignIn, values)} />
+
+  // Remount all workspace state when the authenticated account changes. A URL
+  // alone never renders protected pages while /me is pending or signed out.
+  return <Workspace key={session.user.id} user={session.user} onLogout={logout}
+    logoutPending={logoutPending} logoutError={logoutError} />
+}
+
+function Workspace({ user, onLogout, logoutPending, logoutError }) {
+  const [storage] = useState(() => createAccountStorage(user.id))
+  // One availability source feeds both pages. The planner must use these same
+  // blocks with utils/availability.js, rather than maintain a second copy.
+  const [availability, setAvailability] = useState(() => readAvailability(storage))
+  const [syllabus, setSyllabus] = useState(() => readSyllabusState(storage))
+  const [sourceFile, setSourceFile] = useState(null)
+  const [syllabusSaveError, setSyllabusSaveError] = useState('')
+  const [entryRoute] = useState(() => initialWorkspaceRoute('', availability, syllabus))
+  const [route, setRoute] = useState(() => initialWorkspaceRoute(routeFromHash(), availability, syllabus))
+
+  useEffect(() => {
+    if (!workspaceRoutes.includes(routeFromHash())) {
+      window.history.replaceState(null, '', `#/${entryRoute}`)
+    }
     const handleRoute = () => {
       const next = routeFromHash()
-      if (routes.includes(next)) {
+      if (workspaceRoutes.includes(next)) {
         setRoute(next)
         window.scrollTo(0, 0)
       } else if (!window.location.hash || window.location.hash === '#' || window.location.hash.startsWith('#/')) {
-        // Empty/unknown app routes return to login; in-page anchors stay put.
-        setRoute('login')
+        // Signed-in users return to their workspace; in-page anchors stay put.
+        window.history.replaceState(null, '', `#/${entryRoute}`)
+        setRoute(entryRoute)
       }
     }
     window.addEventListener('hashchange', handleRoute)
     return () => window.removeEventListener('hashchange', handleRoute)
-  }, [])
+  }, [entryRoute])
 
   useEffect(() => {
     if (!syllabusSaveError) return
@@ -47,7 +116,7 @@ export default function App() {
 
   function saveSyllabus(next, keepDraftInMemory = false) {
     try {
-      writeSyllabusState(next)
+      writeSyllabusState(next, storage)
       setSyllabus({ ...next, error: '' })
       setSyllabusSaveError('')
       return ''
@@ -82,7 +151,7 @@ export default function App() {
   function persist(next, reset = false) {
     if (availability.error && !reset) return availability.error
     try {
-      writeAvailability(next)
+      writeAvailability(next, storage)
       setAvailability({ ...next, error: '' })
       return ''
     } catch {
@@ -90,63 +159,64 @@ export default function App() {
     }
   }
 
-  function startPreview() {
-    // No authenticated session or credentials are created or stored here.
-    const syllabusError = saveSyllabus(emptySyllabusState())
-    if (syllabusError) return syllabusError
-    setSourceFile(null)
-    const error = persist({ ...availability, blocks: [], completed: false, error: '' }, true)
-    if (!error) window.location.hash = '/onboarding-study-availability'
-    return error
+  function logout() {
+    if (syllabusSaveError && !window.confirm('Your latest syllabus edits could not be saved. Sign out and discard those unsaved edits?')) return
+    return onLogout()
   }
 
-  if (route === 'courses') return <Courses />
-  if (route === 'settings') return <StudyCompassSettings />
-  if (route === 'calendar-dashboard') {
-    return (
-      <CalendarDashboard
-        events={syllabusCalendarEvents(syllabus.courses)}
-        reviewedCourses={syllabus.courses}
-        initialDate={syllabus.courses.at(-1)?.deadlines.map(item => item.date).sort()[0]}
-        syllabusEnabled
-        availability={availability.blocks}
-        error={availability.error || syllabus.error}
-        availabilityPreview
-      />
-    )
-  }
-  const syllabusRoute = route === 'syllabus-upload' || route === 'syllabus-review'
-  if (syllabusRoute && availability.completed && !availability.error) {
-    if (route === 'syllabus-review' && !syllabus.error)
-      return <SyllabusManualReview draft={syllabus.draft} file={sourceFile} onFile={setSourceFile}
-        onChange={updateDraft} onApprove={confirmReview} saveError={syllabusSaveError} />
-    return <OnboardingSyllabusUpload draft={syllabus.draft} loadError={syllabus.error}
-      saveError={syllabusSaveError}
-      onReset={() => {
-        const error = saveSyllabus(emptySyllabusState())
-        if (!error) setSourceFile(null)
-        return error
-      }}
-      onReady={(draft, file) => {
-        const error = updateDraft(draft)
-        setSourceFile(file)
-        if (!error) window.location.hash = '/syllabus-review'
-        return error
-      }} />
-  }
-  if (route === 'onboarding-study-availability' || syllabusRoute) {
-    return (
-      <OnboardingStudyAvailability
-        availability={availability}
-        onChange={(blocks) => persist({ ...availability, blocks })}
-        onReset={() => persist({ ...availability, blocks: [], completed: false, error: '' }, true)}
-        onContinue={() => {
-          const error = persist({ ...availability, completed: true })
-          if (!error) window.location.hash = '/syllabus-upload'
+  return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError }}>
+    {renderPage()}
+  </SessionContext.Provider>
+
+  function renderPage() {
+    if (route === 'courses') return <Courses />
+    if (route === 'settings') return <StudyCompassSettings />
+    if (route === 'calendar-dashboard') {
+      return (
+        <CalendarDashboard
+          events={syllabusCalendarEvents(syllabus.courses)}
+          reviewedCourses={syllabus.courses}
+          initialDate={syllabus.courses.at(-1)?.deadlines.map(item => item.date).sort()[0]}
+          syllabusEnabled
+          availability={availability.blocks}
+          error={availability.error || syllabus.error}
+          availabilityPreview
+        />
+      )
+    }
+    const syllabusRoute = route === 'syllabus-upload' || route === 'syllabus-review'
+    if (syllabusRoute && availability.completed && !availability.error) {
+      if (route === 'syllabus-review' && !syllabus.error)
+        return <SyllabusManualReview draft={syllabus.draft} file={sourceFile} onFile={setSourceFile}
+          onChange={updateDraft} onApprove={confirmReview} saveError={syllabusSaveError} />
+      return <OnboardingSyllabusUpload draft={syllabus.draft} loadError={syllabus.error}
+        saveError={syllabusSaveError}
+        onReset={() => {
+          const error = saveSyllabus(emptySyllabusState())
+          if (!error) setSourceFile(null)
           return error
         }}
-      />
-    )
+        onReady={(draft, file) => {
+          const error = updateDraft(draft)
+          setSourceFile(file)
+          if (!error) window.location.hash = '/syllabus-review'
+          return error
+        }} />
+    }
+    if (route === 'onboarding-study-availability' || syllabusRoute) {
+      return (
+        <OnboardingStudyAvailability
+          availability={availability}
+          onChange={(blocks) => persist({ ...availability, blocks })}
+          onReset={() => persist({ ...availability, blocks: [], completed: false, error: '' }, true)}
+          onContinue={() => {
+            const error = persist({ ...availability, completed: true })
+            if (!error) window.location.hash = '/syllabus-upload'
+            return error
+          }}
+        />
+      )
+    }
+    return null
   }
-  return <UserLogin onPreviewContinue={startPreview} />
 }

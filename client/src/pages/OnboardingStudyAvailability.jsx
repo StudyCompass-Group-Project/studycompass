@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import AuthIcon from '../components/auth/AuthIcon.jsx'
+import SessionControls from '../components/auth/SessionControls.jsx'
 import BlockedTimeForm from '../components/availability/BlockedTimeForm.jsx'
 import AvailabilityWeek from '../components/availability/AvailabilityWeek.jsx'
 import { availabilityEvents, blockDaysLabel, summarizeAvailability } from '../utils/availability.js'
@@ -105,9 +106,9 @@ export default function OnboardingStudyAvailability({
           <AuthIcon name="compass" size={32} />
           <span>StudyCompass</span>
         </div>
-        <a href="#/calendar-dashboard" className="sc-av-text-link">
+        <div className="sc-session-header-actions"><a href="#/calendar-dashboard" className="sc-av-text-link">
           View calendar <AuthIcon name="arrow" size={16} />
-        </a>
+        </a><SessionControls /></div>
       </header>
       <main className="sc-av-main" id="av-main" tabIndex={-1}>
         <section className="sc-av-intro" aria-labelledby="av-heading">
@@ -121,8 +122,8 @@ export default function OnboardingStudyAvailability({
             out of your study plan.
           </p>
           <p className="sc-av-preview-note">
-            Preview · Changes are saved in this browser tab and shared with your calendar. Account
-            storage and plan generation are still in development.
+            Preview · Changes are saved in this browser tab for your account and shared with your calendar.
+            Saving availability to your account’s database and generating a plan are not connected yet.
           </p>
         </section>
         {loadError && (

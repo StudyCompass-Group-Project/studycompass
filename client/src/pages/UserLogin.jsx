@@ -9,8 +9,10 @@ const tabs = [
   { id: 'signup', label: 'Create Account' },
 ]
 
-export default function UserLogin({ onPreviewContinue }) {
+export default function UserLogin({ onSignIn, onRegister }) {
   const [activeTab, setActiveTab] = useState('signin')
+  const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
   const tabRefs = useRef([])
   const resetDialog = useRef(null)
 
@@ -19,6 +21,7 @@ export default function UserLogin({ onPreviewContinue }) {
   }, [activeTab])
 
   function handleTabKey(event, index) {
+    if (busy) return
     let nextIndex
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') nextIndex = 1 - index
     else if (event.key === 'Home') nextIndex = 0
@@ -29,6 +32,18 @@ export default function UserLogin({ onPreviewContinue }) {
     tabRefs.current[nextIndex].focus()
   }
 
+  async function submit(action, values) {
+    if (submitting.current) return
+    submitting.current = true
+    setBusy(true)
+    try {
+      await action(values)
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="sc-auth">
       <a className="sc-auth-skip" href="#sc-auth-main">Skip to account access</a>
@@ -37,7 +52,7 @@ export default function UserLogin({ onPreviewContinue }) {
           <AuthIcon name="compass" size={32} />
           <span>StudyCompass</span>
         </div>
-        <span className="sc-auth-preview-badge"><span aria-hidden="true" /> Preview</span>
+        <span className="sc-auth-preview-badge"><span aria-hidden="true" /> Local release</span>
       </header>
       <main className="sc-auth-main" id="sc-auth-main" tabIndex={-1}>
         <section className="sc-auth-card" aria-labelledby="sc-auth-title">
@@ -53,7 +68,7 @@ export default function UserLogin({ onPreviewContinue }) {
               <button key={tab.id} id={`sc-auth-tab-${tab.id}`} type="button" role="tab"
                 ref={element => { tabRefs.current[index] = element }}
                 aria-selected={activeTab === tab.id} aria-controls={`sc-auth-panel-${tab.id}`}
-                tabIndex={activeTab === tab.id ? 0 : -1}
+                tabIndex={activeTab === tab.id ? 0 : -1} disabled={busy}
                 onClick={() => setActiveTab(tab.id)} onKeyDown={event => handleTabKey(event, index)}>
                 {tab.label}
               </button>
@@ -64,13 +79,15 @@ export default function UserLogin({ onPreviewContinue }) {
               aria-labelledby={`sc-auth-tab-${tab.id}`} hidden={activeTab !== tab.id}>
               {/* Unmount inactive forms so passwords/errors are discarded on a tab change. */}
               {activeTab === tab.id && (tab.id === 'signin'
-                ? <SignInForm onForgotPassword={() => resetDialog.current.showModal()} />
-                : <CreateAccountForm onPreviewContinue={onPreviewContinue} />)}
+                ? <SignInForm busy={busy} onSignIn={values => submit(onSignIn, values)}
+                    onForgotPassword={() => resetDialog.current.showModal()} />
+                : <CreateAccountForm busy={busy} onRegister={values => submit(onRegister, values)}
+                    onSignInTab={() => { setActiveTab('signin'); tabRefs.current[0].focus() }} />)}
             </div>
           ))}
-          <p className="sc-auth-preview-note" id="sc-auth-preview-note">
-            Preview only. Sign-in, registration, and remembered sessions are not yet available.
-            {' '}Details entered here are not sent or saved.
+          <p className="sc-auth-preview-note" id="sc-auth-session-note">
+            Sign in or create a real StudyCompass account. Availability, sample syllabus review,
+            and the calendar still use data saved only in this browser tab.
           </p>
         </section>
       </main>
@@ -82,8 +99,7 @@ export default function UserLogin({ onPreviewContinue }) {
             onClick={() => resetDialog.current.close()}><AuthIcon name="close" /></button>
         </div>
         <p id="sc-auth-reset-description">
-          Password reset is not available in this preview. No reset email has been sent.
-          You’ll be able to recover your account when sign-in is available.
+          Password reset is not available in this local release. No reset email has been sent.
         </p>
         <button type="button" className="sc-auth-submit" onClick={() => resetDialog.current.close()}>
           Back to sign in

@@ -174,17 +174,19 @@
   min-width: 0;
 }
 .sc-topbar {
-  height: 72px;
+  min-height: 72px;
   background: #ffffffdb;
   border-bottom: 1px solid var(--sc-border);
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  padding: 0 32px;
+  padding: 12px 32px;
+  flex-wrap: wrap;
 }
 .sc-search {
   flex: 1;
+  min-width: min(220px, 100%);
   max-width: 500px;
   display: flex;
   align-items: center;

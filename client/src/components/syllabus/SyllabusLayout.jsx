@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import Icon from '../calendar/Icon.jsx'
+import SessionControls from '../auth/SessionControls.jsx'
 import '../../pages/OnboardingSyllabus.css'
 
 export default function SyllabusLayout({ step, title, description, children }) {
@@ -15,7 +16,7 @@ export default function SyllabusLayout({ step, title, description, children }) {
       }}>Skip to syllabus</a>
       <header className="sy-header">
         <a className="sy-brand" href="#/calendar-dashboard"><Icon name="compass" size={32} /> StudyCompass</a>
-        <span className="sy-badge">Onboarding preview</span>
+        <div className="sc-session-header-actions"><span className="sy-badge">Onboarding preview</span><SessionControls /></div>
       </header>
       <main className="sy-main" id="sy-main" tabIndex={-1}>
         <ol className="sy-steps" aria-label="Onboarding progress">

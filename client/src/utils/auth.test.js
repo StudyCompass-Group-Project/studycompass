@@ -30,15 +30,24 @@ test('registration validates email and username boundaries while allowing outer 
   for (const email of ['student', 'student@', '@example.edu', 'a b@example.edu', 'a@b@c.edu']) {
     assert.ok(validateCreateAccount({ ...validAccount, email }).email, email)
   }
-  for (const username of ['ab', 'x'.repeat(31), 'student name', '@student', 'student!']) {
+  for (const username of ['ab', 'x'.repeat(51), 'student name', '@student', 'student!']) {
     assert.ok(validateCreateAccount({ ...validAccount, username }).username, username)
   }
-  for (const username of ['abc', 'x'.repeat(30)]) {
+  for (const username of ['abc', 'x'.repeat(50), 'student.name-490']) {
     assert.deepEqual(validateCreateAccount({ ...validAccount, username }), {})
   }
   assert.deepEqual(validateCreateAccount({
     ...validAccount, email: ' student@example.edu ', username: ' student_490 ',
   }), {})
+})
+
+test('registration rejects identifiers and passwords beyond the existing API limits', () => {
+  assert.ok(validateCreateAccount({ ...validAccount, email: `${'a'.repeat(250)}@example.edu` }).email)
+  const boundary = `${'a'.repeat(70)}1!`
+  assert.deepEqual(validateCreateAccount({ ...validAccount, password: boundary, confirmPassword: boundary }), {})
+  for (const password of [`${boundary}x`, `${'🔑'.repeat(18)}1!`]) {
+    assert.match(validateCreateAccount({ ...validAccount, password, confirmPassword: password }).password, /72 bytes/)
+  }
 })
 
 test('password confirmation is exact: case and trailing spaces are significant', () => {

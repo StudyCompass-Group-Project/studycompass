@@ -9,6 +9,7 @@ import DashboardInsights from '../components/calendar/DashboardInsights.jsx'
 import DashboardSidebar from '../components/calendar/DashboardSidebar.jsx'
 import EventDetailsDialog from '../components/calendar/EventDetailsDialog.jsx'
 import Icon from '../components/calendar/Icon.jsx'
+import SessionControls from '../components/auth/SessionControls.jsx'
 import {
   addDays,
   eventsInRange,
@@ -93,10 +94,7 @@ export default function CalendarDashboard({
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <span className="sc-topbar-label">
-            <Icon name="book" size={18} />
-            Your study workspace
-          </span>
+          <SessionControls />
         </header>
         <main id="calendar-dashboard" className="sc-main" tabIndex={-1}>
           {syllabusEnabled && reviewedCourses.length > 0 && <section className="sc-syllabus-summary" aria-labelledby="reviewed-courses-heading">

@@ -1,6 +1,8 @@
 import Icon from './Icon.jsx'
+import { useSession } from '../auth/SessionContext.jsx'
 
-export default function DashboardSidebar({ isDemo, availabilityEnabled = false, syllabusEnabled = false }) {
+export default function DashboardSidebar({ availabilityEnabled = false, syllabusEnabled = false }) {
+  const { user } = useSession()
   return (
     <aside className="sc-sidebar">
       <a
@@ -46,13 +48,13 @@ export default function DashboardSidebar({ isDemo, availabilityEnabled = false, 
           Settings
         </a>
       </nav>
-      <p className="sc-nav-note">Local preview · Account storage is not connected yet.</p>
+      <p className="sc-nav-note">Coursework preview · Saved in this tab, separate for each account. Saved database coursework is not displayed yet.</p>
       <div className="sc-profile">
         <span className="sc-avatar">
           <Icon name="book" />
         </span>
         <div>
-          <strong>{isDemo ? 'Student preview' : 'StudyCompass'}</strong>
+          <strong style={{ overflowWrap: 'anywhere' }}>{user.username}</strong>
           <small>Your academic workspace</small>
         </div>
       </div>

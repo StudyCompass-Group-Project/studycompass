@@ -1,5 +1,5 @@
-// These are frontend checks for the Stitch prototype, not authentication.
-// The eventual server must validate input and enforce its own password policy.
+// Client-side feedback complements the existing server's validation. These
+// checks never establish a session; only the authentication API can do that.
 export function getPasswordRequirements(password) {
   return [
     { label: '8+ characters', met: [...password].length >= 8 },
@@ -21,16 +21,19 @@ export function validateCreateAccount({
 } = {}) {
   const errors = {}
   if (!email.trim()) errors.email = 'Enter your email address.'
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+  else if (email.trim().length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     errors.email = 'Enter a valid email address, such as name@university.edu.'
   }
   if (!username.trim()) errors.username = 'Choose an academic username.'
-  else if (!/^[a-zA-Z0-9_]{3,30}$/.test(username.trim())) {
-    errors.username = 'Use 3–30 letters, numbers, or underscores.'
+  else if (!/^[a-zA-Z0-9_.-]{3,50}$/.test(username.trim())) {
+    errors.username = 'Use 3–50 letters, numbers, underscores, dots, or hyphens.'
   }
   if (!password) errors.password = 'Create a password.'
   else if (!getPasswordRequirements(password).every(rule => rule.met)) {
     errors.password = 'Use at least 8 characters, one number, and one symbol.'
+  }
+  else if (new TextEncoder().encode(password).length > 72) {
+    errors.password = 'Use a shorter password (at most 72 bytes; emoji and accented characters can use more than one byte).'
   }
   if (!confirmPassword) errors.confirmPassword = 'Repeat your password.'
   else if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match.'

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
+import SessionControls from '../components/auth/SessionControls.jsx';
+import { useSession } from '../components/auth/SessionContext.jsx';
 import WorkspaceNavigation from '../components/navigation/WorkspaceNavigation.jsx';
 
 export default function SettingsDashboard() {
+  const { user } = useSession();
+  const initials = [...user.username].slice(0, 2).join('').toUpperCase();
   useEffect(() => {
     document.title = 'StudyCompass | Settings';
     document.getElementById('settings-heading')?.focus();
@@ -51,17 +55,13 @@ export default function SettingsDashboard() {
         <div className="flex flex-col gap-[0.5rem] pt-[1rem] bg-[#ffffff]">
           <div className="flex items-center justify-between p-[0.5rem] rounded-xl bg-[#f3f3f4]">
             <div className="flex items-center gap-[0.5rem] min-w-0">
-              <img
-                alt="Profile"
-                className="w-8 h-8 rounded-full object-cover shrink-0"
-                src="https://lh3.googleusercontent.com/aida/AEtjO1WfRQ6q0RtWLFGV4mn5lE1nmI7QKlnRaN3ZihTVUgPTFmvLFnuoaHvoi9ZFJHBxvvkHJmd1KV4CGIAewo9UFkNUB3AdpYP61A6kfM-O_iBhDPOYeybULJzHtOz2tHckIpgv3wR1JQS2gahhmJxKf-Qqh3ybDbyCR8_DtTYkUPZYc69pecSqlx524PXDQGaqCDu7V9DkzYNj-DEZk8YXN75vs3rinkxtQkvGY9vwXJMdXmpFwdSM0ukzgLo"
-              />
+              <span aria-hidden="true" className="w-8 h-8 rounded-full object-cover shrink-0 flex items-center justify-center bg-gray-100 font-semibold">{initials}</span>
               <div className="flex flex-col min-w-0">
                 <span className="font-medium text-[0.875rem] text-[#1a1c1d] truncate leading-tight">
-                  Elena Rostova
+                  {user.username}
                 </span>
                 <span className="text-[0.75rem] leading-4 text-[#5f5e61] truncate">
-                  Fall Semester
+                  Signed-in account
                 </span>
               </div>
             </div>
@@ -81,8 +81,8 @@ export default function SettingsDashboard() {
       {/* Main Content Area */}
       <div className="lg:pl-72">
         {/* Header Bar */}
-        <header className="sticky top-0 h-16 bg-[#f9f9fa]/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between gap-4 px-4 md:px-8">
-          <div className="flex items-center gap-[1rem] flex-1 max-w-lg">
+        <header className="sticky top-0 min-h-16 flex-wrap py-3 bg-[#f9f9fa]/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between gap-4 px-4 md:px-8">
+          <div className="flex items-center gap-[1rem] flex-1 min-w-[180px] max-w-lg">
             <div className="relative w-full">
               <span className="material-symbols-outlined absolute left-[1rem] top-1/2 -translate-y-1/2 text-[#444748] text-[1.125rem]">
                 search
@@ -94,36 +94,7 @@ export default function SettingsDashboard() {
               />
             </div>
           </div>
-          <div className="hidden items-center gap-[1rem] sm:flex">
-            <div className="flex items-center gap-[0.25rem] bg-[#f3f3f4] px-[1rem] py-[0.25rem] rounded-lg ring-1 ring-[#c4c7c7]">
-              <span className="material-symbols-outlined text-[#5f5e61] text-[1.125rem]">school</span>
-              <span className="font-semibold text-[0.75rem] text-[#1a1c1d] uppercase tracking-wider">
-                Fall 2024
-              </span>
-              <span className="material-symbols-outlined text-[#5f5e61] text-[1rem]">unfold_more</span>
-            </div>
-            <button
-              className="p-[0.25rem] text-[#444748] hover:text-[#1a1c1d] hover:bg-[#eeeeef] rounded-lg transition-colors flex items-center gap-[0.25rem]"
-              title="Quick Export"
-              type="button"
-            >
-              <span className="material-symbols-outlined text-[1.25rem]">ios_share</span>
-            </button>
-            <button
-              className="p-[0.25rem] text-[#444748] hover:text-[#1a1c1d] hover:bg-[#eeeeef] rounded-lg transition-colors relative"
-              title="Notifications"
-              type="button"
-            >
-              <span className="material-symbols-outlined text-[1.25rem]">notifications</span>
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#000000] rounded-full"></span>
-            </button>
-            <div className="h-5 w-px bg-[#e8e8e9] mx-[0.25rem]"></div>
-            <img
-              alt="Profile"
-              className="w-8 h-8 rounded-full object-cover ring-1 ring-[#c4c7c7]"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1WfRQ6q0RtWLFGV4mn5lE1nmI7QKlnRaN3ZihTVUgPTFmvLFnuoaHvoi9ZFJHBxvvkHJmd1KV4CGIAewo9UFkNUB3AdpYP61A6kfM-O_iBhDPOYeybULJzHtOz2tHckIpgv3wR1JQS2gahhmJxKf-Qqh3ybDbyCR8_DtTYkUPZYc69pecSqlx524PXDQGaqCDu7V9DkzYNj-DEZk8YXN75vs3rinkxtQkvGY9vwXJMdXmpFwdSM0ukzgLo"
-            />
-          </div>
+          <SessionControls />
         </header>
         <WorkspaceNavigation current="settings" mobile />
 
@@ -171,11 +142,7 @@ export default function SettingsDashboard() {
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-[1rem]">
                       <div className="relative">
-                        <img
-                          alt="Elena Rostova Headshot"
-                          className="w-20 h-20 rounded-xl object-cover grayscale contrast-125 bg-[#e8e8e9]"
-                          src="https://lh3.googleusercontent.com/aida/AEtjO1WfRQ6q0RtWLFGV4mn5lE1nmI7QKlnRaN3ZihTVUgPTFmvLFnuoaHvoi9ZFJHBxvvkHJmd1KV4CGIAewo9UFkNUB3AdpYP61A6kfM-O_iBhDPOYeybULJzHtOz2tHckIpgv3wR1JQS2gahhmJxKf-Qqh3ybDbyCR8_DtTYkUPZYc69pecSqlx524PXDQGaqCDu7V9DkzYNj-DEZk8YXN75vs3rinkxtQkvGY9vwXJMdXmpFwdSM0ukzgLo"
-                        />
+                        <span aria-hidden="true" className="w-20 h-20 rounded-xl object-cover grayscale contrast-125 bg-[#e8e8e9] flex items-center justify-center bg-gray-100 font-semibold">{initials}</span>
                         <button
                           className="absolute -bottom-1 -right-1 bg-[#000000] text-[#ffffff] p-1 rounded-md hover:bg-[#1c1b1b] transition-colors"
                           title="Update avatar"
@@ -186,23 +153,17 @@ export default function SettingsDashboard() {
                       </div>
                       <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-[0.25rem] flex-wrap">
-                          <h2 className="font-semibold text-[1.25rem] text-[#1a1c1d]">Elena Rostova</h2>
-                          <span
-                            className="material-symbols-outlined text-[#5f5e61] text-[1.125rem]"
-                            title="Verified Academic Identity"
-                          >
-                            verified
-                          </span>
+                          <h2 className="font-semibold break-all text-[1.25rem] text-[#1a1c1d]">{user.username}</h2>
                         </div>
                         <span className="text-[0.75rem] text-[#5f5e61] truncate">
-                          elena.rostova@university.edu
+                          {user.email}
                         </span>
                         <div className="flex items-center gap-[0.25rem] mt-[0.25rem]">
                           <span className="px-[0.25rem] py-0.5 rounded bg-[#eeeeef] text-[#1a1c1d] text-[0.75rem]">
-                            FALL 2024
+                            StudyCompass
                           </span>
                           <span className="px-[0.25rem] py-0.5 rounded bg-[#eeeeef] text-[#1a1c1d] text-[0.75rem]">
-                            Senior Yr
+                            Account
                           </span>
                         </div>
                       </div>
@@ -220,7 +181,7 @@ export default function SettingsDashboard() {
                       Affiliation
                     </span>
                     <p className="font-semibold text-[1rem] text-[#1a1c1d] leading-snug">
-                      Department of Computer Science &amp; Economics
+                      Coursework and preferences below are previews.
                     </p>
                     <div className="flex items-center gap-[0.5rem] mt-[0.25rem] text-[#5f5e61] text-[0.75rem]">
                       <span className="flex items-center gap-1">

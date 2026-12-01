@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import SessionControls from "../components/auth/SessionControls.jsx";
+import { useSession } from "../components/auth/SessionContext.jsx";
 import WorkspaceNavigation from "../components/navigation/WorkspaceNavigation.jsx";
 
 const userCourses = [
@@ -74,6 +76,8 @@ function CourseCard({ course }) {
 }
 
 export default function Courses() {
+  const { user } = useSession();
+  const initials = [...user.username].slice(0, 2).join('').toUpperCase();
   const [activeTab, setActiveTab] = useState("All Courses (3)");
   const [filter, setFilter] = useState("");
   useEffect(() => {
@@ -99,13 +103,13 @@ export default function Courses() {
           <WorkspaceNavigation current="courses" />
         </div>
         <div className="flex items-center justify-between rounded-xl bg-gray-50 p-3">
-          <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-200 font-semibold">ER</div><div><div className="font-medium">Elena Rostova</div><div className="text-xs text-gray-500">Fall Semester</div></div></div><button aria-label="Help"><Icon>help_outline</Icon></button>
+          <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-200 font-semibold">{initials}</div><div><div className="font-medium break-all">{user.username}</div><div className="text-xs text-gray-500">Signed-in account</div></div></div><button aria-label="Help"><Icon>help_outline</Icon></button>
         </div>
       </aside>
       <div className="lg:pl-72">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-gray-200 bg-white/90 px-4 backdrop-blur-xl md:px-8">
-          <div className="relative w-full max-w-lg"><Icon className="absolute left-3 top-1/2 -translate-y-1/2 text-lg text-gray-500">search</Icon><input className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-10 pr-4 outline-none transition focus:border-gray-500" placeholder="Search syllabi, assignments, exam dates..." /></div>
-          <div className="hidden items-center gap-3 sm:flex"><div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold uppercase tracking-wider"><Icon>school</Icon>Fall 2024<Icon>unfold_more</Icon></div><button aria-label="Export" className="p-2 text-gray-500 hover:text-black"><Icon>ios_share</Icon></button><button aria-label="Notifications" className="relative p-2 text-gray-500 hover:text-black"><Icon>notifications</Icon><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-black" /></button><div className="h-6 w-px bg-gray-200" /><div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold">ER</div></div>
+        <header className="sticky top-0 z-20 flex min-h-16 flex-wrap py-3 items-center justify-between gap-4 border-b border-gray-200 bg-white/90 px-4 backdrop-blur-xl md:px-8">
+          <div className="relative min-w-[180px] flex-1 max-w-lg"><Icon className="absolute left-3 top-1/2 -translate-y-1/2 text-lg text-gray-500">search</Icon><input className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-10 pr-4 outline-none transition focus:border-gray-500" placeholder="Search syllabi, assignments, exam dates..." /></div>
+          <SessionControls />
         </header>
         <WorkspaceNavigation current="courses" mobile />
         <main className="mx-auto min-h-screen max-w-[1600px] px-4 py-8 md:px-8">
