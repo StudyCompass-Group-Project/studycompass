@@ -9,7 +9,7 @@ const tabs = [
   { id: 'signup', label: 'Create Account' },
 ]
 
-export default function UserLogin({ onSignIn, onRegister }) {
+export default function UserLogin({ onSignIn, onRegister, message }) {
   const [activeTab, setActiveTab] = useState('signin')
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
@@ -56,6 +56,7 @@ export default function UserLogin({ onSignIn, onRegister }) {
       </header>
       <main className="sc-auth-main" id="sc-auth-main" tabIndex={-1}>
         <section className="sc-auth-card" aria-labelledby="sc-auth-title">
+          {message && <p className="sc-auth-error" role="alert">{message}</p>}
           <div className="sc-auth-card-heading">
             <span className="sc-auth-emblem"><AuthIcon name="compass" size={32} /></span>
             <div>
@@ -86,8 +87,8 @@ export default function UserLogin({ onSignIn, onRegister }) {
             </div>
           ))}
           <p className="sc-auth-preview-note" id="sc-auth-session-note">
-            Sign in or create a real StudyCompass account. Availability, sample syllabus review,
-            and the calendar still use data saved only in this browser tab.
+            Sign in to access your saved availability. Sample syllabus review and its deadlines
+            still use data saved only in this browser tab.
           </p>
         </section>
       </main>

@@ -15,8 +15,8 @@ import {
 const router = Router();
 router.param("id", validateId);
 
-// The four categories the Study Availability page offers
-const CATEGORIES = ["Work/job", "commute", "family/personal", "campus organization"];
+// Categories offered by the Study Availability page; existing spellings stay valid.
+const CATEGORIES = ["Work/job", "commute", "family/personal", "campus organization", "other"];
 
 const parsers = {
   name: (v) => parseString(v, "name", { required: true }),

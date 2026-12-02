@@ -21,6 +21,7 @@ import {
   fromDateKey,
 } from '../utils/calendar.js'
 import { availabilityEvents, findStudyPlanConflicts } from '../utils/availability.js'
+import { localDateTime } from '../utils/availabilityApi.js'
 import './CalendarDashboard.css'
 
 // Later, pass saved events plus loading/error/onRetry from the API layer.
@@ -32,12 +33,13 @@ export default function CalendarDashboard({
   error = '',
   onRetry,
   availability = [],
-  availabilityPreview = false,
+  availabilityEnabled = false,
+  availabilityTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
   syllabusEnabled = false,
   reviewedCourses = [],
   initialDate,
 }) {
-  const [today] = useState(() => new Date())
+  const [today] = useState(() => fromDateKey(localDateTime(new Date(), availabilityTimeZone).date))
   const [date, setDate] = useState(() => initialDate ? fromDateKey(initialDate) : today)
   const [view, setView] = useState('week')
   const [query, setQuery] = useState('')
@@ -81,7 +83,7 @@ export default function CalendarDashboard({
       }}>
         Skip to calendar
       </a>
-      <DashboardSidebar isDemo={isDemo} availabilityEnabled={availabilityPreview} syllabusEnabled={syllabusEnabled} />
+      <DashboardSidebar isDemo={isDemo} availabilityEnabled={availabilityEnabled} syllabusEnabled={syllabusEnabled} />
       <div className="sc-workspace">
         <header className="sc-topbar">
           <label className="sc-search">
@@ -108,9 +110,9 @@ export default function CalendarDashboard({
               <p>{record.deadlines.length} confirmed {record.deadlines.length === 1 ? 'deadline' : 'deadlines'}{!record.deadlines.length && ' · No dated calendar items for this course'}.</p>
             </details>)}
           </section>}
-          {availabilityPreview && <div className="sc-availability-notice">
-            <strong>Shared availability preview</strong>
-            <span>Your blocked hours come from onboarding and are saved only in this browser tab.</span>
+          {availabilityEnabled && <div className="sc-availability-notice">
+            <strong>Saved study availability</strong>
+            <span>Your blocked hours are saved to your account. Schedule time zone: {availabilityTimeZone}.</span>
             <a href="#/onboarding-study-availability">Edit blocked hours</a>
           </div>}
           {planConflicts.length > 0 && <div className="sc-availability-conflict" role="alert">
@@ -125,7 +127,7 @@ export default function CalendarDashboard({
             onNavigate={(direction) =>
               setDate((current) => shiftDate(current, view, direction))
             }
-            onToday={() => setDate(new Date())}
+            onToday={() => setDate(fromDateKey(localDateTime(new Date(), availabilityTimeZone).date))}
           />
           <div className="sc-filter-row">
             <div className="sc-course-filter">
@@ -158,7 +160,7 @@ export default function CalendarDashboard({
               </button>
             )}
             <span className="sc-filter-note">
-              Times follow your device’s time zone
+              Blocked hours: {availabilityTimeZone}. Sample deadlines retain their entered dates and times.
             </span>
           </div>
           <div className="sc-content-grid">

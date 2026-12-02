@@ -5,16 +5,26 @@ import BlockedTimeForm from '../components/availability/BlockedTimeForm.jsx'
 import AvailabilityWeek from '../components/availability/AvailabilityWeek.jsx'
 import { availabilityEvents, blockDaysLabel, summarizeAvailability } from '../utils/availability.js'
 import { addDays, formatRange, formatTime, getWeekDays, toDateKey } from '../utils/calendar.js'
+import { fromDateKey } from '../utils/calendar.js'
+import { localDateTime } from '../utils/availabilityApi.js'
 import './OnboardingStudyAvailability.css'
 
 export default function OnboardingStudyAvailability({
   availability,
-  onChange,
+  onSave,
+  onRemove,
   onContinue,
-  onReset,
+  onReload,
+  onTimeZone,
+  previousPreview = [],
+  signingOut = false,
 }) {
-  const { blocks, timeZone, error: loadError, completed } = availability
-  const [week, setWeek] = useState(() => new Date())
+  const { blocks, timeZone, error: loadError, completed, loading, pending, needsReload, needsTimeZoneChoice } = availability
+  const busy = loading || pending || signingOut
+  const disabled = busy || needsReload
+  const [dateToday] = useState(() => localDateTime(new Date(), timeZone).date)
+  const [week, setWeek] = useState(() => fromDateKey(dateToday))
+  const [zoneInput, setZoneInput] = useState(() => needsTimeZoneChoice ? Intl.DateTimeFormat().resolvedOptions().timeZone : timeZone)
   const [editingId, setEditingId] = useState(null)
   const [formVersion, setFormVersion] = useState(0)
   const [dirty, setDirty] = useState(false)
@@ -42,20 +52,18 @@ export default function OnboardingStudyAvailability({
     setActionError('')
   }
 
-  function saveBlock(block) {
-    const next = editing
-      ? blocks.map((item) => (item.id === block.id ? block : item))
-      : [...blocks, block]
-    const error = onChange(next)
+  async function saveBlock(block) {
+    const error = await onSave(block, editingId)
     if (error) return error
     setNotice(
-      `${block.title} ${editing ? 'updated' : 'added'}. The calendar now uses these blocked hours.`,
+      `${block.title} ${editing ? 'updated' : 'added'} and saved to your account. The calendar now uses these blocked hours.`,
     )
     resetForm()
     return ''
   }
 
   function edit(id) {
+    if (disabled) return
     if (dirty) {
       setActionError('Add, save, or clear the commitment you are editing first.')
       document.getElementById('av-title')?.focus()
@@ -68,9 +76,10 @@ export default function OnboardingStudyAvailability({
     requestAnimationFrame(() => document.getElementById('av-title')?.focus())
   }
 
-  function removeBlock() {
-    const error = onChange(blocks.filter((block) => block.id !== pendingRemoval.id))
-    removeDialog.current.close()
+  async function removeBlock() {
+    if (disabled || !pendingRemoval) return
+    const error = await onRemove(pendingRemoval.id)
+    removeDialog.current?.close()
     if (error) setActionError(error)
     else {
       setNotice(`${pendingRemoval.title} removed from your availability and calendar.`)
@@ -81,6 +90,7 @@ export default function OnboardingStudyAvailability({
   }
 
   function continueOnboarding() {
+    if (disabled) return
     if (dirty) {
       setActionError('Add or save your commitment first, or clear the form to continue without it.')
       document.getElementById('av-title')?.focus()
@@ -122,24 +132,45 @@ export default function OnboardingStudyAvailability({
             out of your study plan.
           </p>
           <p className="sc-av-preview-note">
-            Preview · Changes are saved in this browser tab for your account and shared with your calendar.
-            Saving availability to your account’s database and generating a plan are not connected yet.
+            Blocked time is saved to your account and shared with your calendar, including after you sign out
+            or use another device. Syllabus review and deadlines still use sample data in this tab.
           </p>
         </section>
+        {blocks.length === 0 && <section className="sc-av-card sc-av-zone" aria-labelledby="av-zone-heading">
+          <h2 id="av-zone-heading">Your schedule’s time zone</h2>
+          <p className="sc-av-muted">Your account currently uses {timeZone}. Choose the time zone for these commitments before adding them. It also applies to your study plans.</p>
+          <div className="sc-av-zone-actions">
+            <div className="sc-av-field"><label htmlFor="av-zone">Time zone</label>
+              <input id="av-zone" value={zoneInput} onChange={event => setZoneInput(event.target.value)}
+                placeholder="America/Los_Angeles" disabled={disabled || dirty} spellCheck={false} />
+            </div>
+            <button type="button" className="sc-av-button" disabled={disabled || dirty}
+              onClick={async () => setActionError(await onTimeZone(zoneInput.trim()) || '')}>
+              {pending ? 'Saving…' : needsTimeZoneChoice ? 'Use this time zone' : 'Save time zone'}
+            </button>
+          </div>
+          {needsTimeZoneChoice && <p className="sc-av-muted">Your device’s time zone is suggested above. You can keep UTC by entering UTC and selecting Use this time zone.</p>}
+        </section>}
+        {previousPreview.length > 0 && <details className="sc-av-card sc-av-zone">
+          <summary>Earlier preview blocks ({previousPreview.length})</summary>
+          <p>These blocks were saved only in this tab and have not been uploaded. Re-enter any you want to keep using the form below. The saved account list is shown separately.</p>
+          <ul>{previousPreview.map(block => <li key={block.id}>{block.title} · {blockDaysLabel(block)} · {block.start}–{block.end} · {block.category}</li>)}</ul>
+        </details>}
         {loadError && (
           <div className="sc-av-load-error" role="alert">
             <p>{loadError}</p>
             <button
               type="button"
               className="sc-av-button"
-              onClick={() => setActionError(onReset() || '')}
+              onClick={onReload}
+              disabled={busy}
             >
-              Reset saved preview
+              Reload saved availability
             </button>
           </div>
         )}
         <div className="sc-av-live" role="status" aria-atomic="true">
-          {notice}
+          {loading ? 'Loading saved availability…' : pending ? 'Saving changes to your account…' : notice}
         </div>
         {actionError && (
           <p className="sc-av-action-error" role="alert">
@@ -154,6 +185,8 @@ export default function OnboardingStudyAvailability({
               onSave={saveBlock}
               onCancel={resetForm}
               onDirtyChange={setDirty}
+              disabled={disabled || needsTimeZoneChoice}
+              dateToday={dateToday}
             />
             <section className="sc-av-card" aria-labelledby="av-week-heading">
               <div className="sc-av-card-heading sc-av-week-title">
@@ -188,7 +221,7 @@ export default function OnboardingStudyAvailability({
                 >
                   ›
                 </button>
-                <button type="button" className="sc-av-button" onClick={() => setWeek(new Date())}>
+                <button type="button" className="sc-av-button" onClick={() => setWeek(fromDateKey(localDateTime(new Date(), timeZone).date))}>
                   This week
                 </button>
               </div>
@@ -199,7 +232,7 @@ export default function OnboardingStudyAvailability({
               )}
               <AvailabilityWeek date={week} events={events} onEdit={edit} />
               <p className="sc-av-muted sc-av-grid-note">
-                Weekly blocks repeat on the selected days. Overlapping hours are counted only once.
+                Weekly blocks repeat on the selected days from their start date. Overlapping hours are counted only once.
               </p>
             </section>
           </div>
@@ -243,13 +276,14 @@ export default function OnboardingStudyAvailability({
                           {block.end < block.start ? ' (+1 day)' : ''}
                         </span>
                         <span>
-                          {block.category} · {block.recurring ? 'Weekly' : 'Once'}
+                          {block.category} · {block.recurring ? `Weekly from ${block.startDate}` : 'Once'}
                         </span>
                       </div>
                       <div className="sc-av-block-actions">
                         <button
                           type="button"
                           aria-label={`Edit ${block.title}`}
+                          disabled={disabled}
                           onClick={() => edit(block.id)}
                         >
                           Edit
@@ -257,6 +291,7 @@ export default function OnboardingStudyAvailability({
                         <button
                           type="button"
                           aria-label={`Remove ${block.title}`}
+                          disabled={disabled}
                           onClick={() => {
                             setPendingRemoval(block)
                             removeDialog.current.showModal()
@@ -309,9 +344,9 @@ export default function OnboardingStudyAvailability({
                 className="sc-av-button sc-av-primary"
                 type="button"
                 onClick={continueOnboarding}
-                disabled={Boolean(loadError)}
+                disabled={disabled}
               >
-                {completed ? 'Save & continue' : 'Save & continue to syllabus upload'}{' '}
+                {completed ? 'Continue to syllabus upload' : 'Continue with this schedule'}{' '}
                 <AuthIcon name="arrow" size={18} />
               </button>
               <p className="sc-av-muted">
@@ -327,7 +362,7 @@ export default function OnboardingStudyAvailability({
         ref={removeDialog}
         className="sc-av-dialog"
         aria-labelledby="av-remove-heading"
-        onCancel={() => setPendingRemoval(null)}
+        onCancel={event => { if (pending) event.preventDefault(); else setPendingRemoval(null) }}
       >
         <h2 id="av-remove-heading">Remove blocked time?</h2>
         <p>
@@ -339,6 +374,7 @@ export default function OnboardingStudyAvailability({
           <button
             type="button"
             className="sc-av-button"
+            disabled={pending}
             onClick={() => {
               removeDialog.current.close()
               setPendingRemoval(null)
@@ -346,8 +382,8 @@ export default function OnboardingStudyAvailability({
           >
             Keep block
           </button>
-          <button type="button" className="sc-av-button sc-av-primary" onClick={removeBlock}>
-            Remove block
+          <button type="button" className="sc-av-button sc-av-primary" onClick={removeBlock} disabled={disabled}>
+            {pending ? 'Removing…' : 'Remove block'}
           </button>
         </div>
       </dialog>

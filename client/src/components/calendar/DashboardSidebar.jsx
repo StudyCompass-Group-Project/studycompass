@@ -48,7 +48,7 @@ export default function DashboardSidebar({ availabilityEnabled = false, syllabus
           Settings
         </a>
       </nav>
-      <p className="sc-nav-note">Coursework preview · Saved in this tab, separate for each account. Saved database coursework is not displayed yet.</p>
+      <p className="sc-nav-note">Availability is saved to your account. Coursework remains a preview in this tab; database coursework is not displayed yet.</p>
       <div className="sc-profile">
         <span className="sc-avatar">
           <Icon name="book" />

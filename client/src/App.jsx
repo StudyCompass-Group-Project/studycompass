@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import UserLogin from './pages/UserLogin.jsx'
 import OnboardingStudyAvailability from './pages/OnboardingStudyAvailability.jsx'
 import CalendarDashboard from './pages/CalendarDashboard.jsx'
@@ -6,11 +6,13 @@ import OnboardingSyllabusUpload from './pages/OnboardingSyllabusUpload.jsx'
 import SyllabusManualReview from './pages/SyllabusManualReview.jsx'
 import Courses from './pages/courses.jsx'
 import StudyCompassSettings from './pages/StudyCompassSettings.jsx'
-import { readAvailability, writeAvailability } from './utils/availability.js'
+import { readAvailability } from './utils/availability.js'
 import { approveSyllabus, emptySyllabusState, readSyllabusState, syllabusCalendarEvents, writeSyllabusState } from './utils/syllabus.js'
 import { authApi } from './services/authApi.js'
 import { createAccountStorage, initialWorkspaceRoute, workspaceRoutes } from './utils/accountStorage.js'
 import { SessionContext } from './components/auth/SessionContext.jsx'
+import SessionControls from './components/auth/SessionControls.jsx'
+import useAvailability from './hooks/useAvailability.js'
 import './components/auth/SessionControls.css'
 
 const routeFromHash = () => window.location.hash.replace(/^#\//, '')
@@ -21,6 +23,10 @@ export default function App() {
   const [logoutPending, setLogoutPending] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const loggingOut = useRef(false)
+  const sessionExpired = useCallback(() => {
+    setSession({ status: 'anonymous', user: null, error: 'Your session expired or the signed-in account changed. Please sign in again.' })
+    window.location.hash = '/login'
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -68,30 +74,31 @@ export default function App() {
     </div></main>
   }
   if (!session.user) return <UserLogin
+    message={session.error}
     onSignIn={values => authenticate(authApi.signIn, values)}
     onRegister={values => authenticate(authApi.registerAndSignIn, values)} />
 
   // Remount all workspace state when the authenticated account changes. A URL
   // alone never renders protected pages while /me is pending or signed out.
   return <Workspace key={session.user.id} user={session.user} onLogout={logout}
+    onSessionExpired={sessionExpired}
     logoutPending={logoutPending} logoutError={logoutError} />
 }
 
-function Workspace({ user, onLogout, logoutPending, logoutError }) {
+function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutError }) {
   const [storage] = useState(() => createAccountStorage(user.id))
   // One availability source feeds both pages. The planner must use these same
   // blocks with utils/availability.js, rather than maintain a second copy.
-  const [availability, setAvailability] = useState(() => readAvailability(storage))
+  const [previousPreview] = useState(() => readAvailability(storage))
+  const availability = useAvailability(user.id, storage, onSessionExpired, logoutPending)
   const [syllabus, setSyllabus] = useState(() => readSyllabusState(storage))
   const [sourceFile, setSourceFile] = useState(null)
   const [syllabusSaveError, setSyllabusSaveError] = useState('')
-  const [entryRoute] = useState(() => initialWorkspaceRoute('', availability, syllabus))
-  const [route, setRoute] = useState(() => initialWorkspaceRoute(routeFromHash(), availability, syllabus))
+  const entryRoute = initialWorkspaceRoute('', availability, syllabus)
+  const [requestedRoute, setRoute] = useState(() => workspaceRoutes.includes(routeFromHash()) ? routeFromHash() : null)
+  const route = requestedRoute ?? entryRoute
 
   useEffect(() => {
-    if (!workspaceRoutes.includes(routeFromHash())) {
-      window.history.replaceState(null, '', `#/${entryRoute}`)
-    }
     const handleRoute = () => {
       const next = routeFromHash()
       if (workspaceRoutes.includes(next)) {
@@ -104,8 +111,11 @@ function Workspace({ user, onLogout, logoutPending, logoutError }) {
       }
     }
     window.addEventListener('hashchange', handleRoute)
+    if (availability.loaded && !workspaceRoutes.includes(routeFromHash())) {
+      window.location.hash = `/${entryRoute}`
+    }
     return () => window.removeEventListener('hashchange', handleRoute)
-  }, [entryRoute])
+  }, [entryRoute, availability.loaded])
 
   useEffect(() => {
     if (!syllabusSaveError) return
@@ -148,27 +158,25 @@ function Workspace({ user, onLogout, logoutPending, logoutError }) {
     }
   }
 
-  function persist(next, reset = false) {
-    if (availability.error && !reset) return availability.error
-    try {
-      writeAvailability(next, storage)
-      setAvailability({ ...next, error: '' })
-      return ''
-    } catch {
-      return 'We could not save availability in this tab. Allow browser storage and try again. Your previous saved blocks have not been changed.'
-    }
-  }
-
   function logout() {
+    if (availability.pending) return
     if (syllabusSaveError && !window.confirm('Your latest syllabus edits could not be saved. Sign out and discard those unsaved edits?')) return
     return onLogout()
   }
 
-  return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError }}>
+  return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError, operationPending: availability.pending }}>
     {renderPage()}
   </SessionContext.Provider>
 
   function renderPage() {
+    if (!availability.loaded) return <main className="sc-session-status"><div>
+      <SessionControls />
+      <h1>Study availability</h1>
+      {availability.loading ? <p role="status">Loading your saved availability…</p> : <>
+        <p role="alert">{availability.error}</p>
+        <button type="button" onClick={availability.reload}>Reload saved availability</button>
+      </>}
+    </div></main>
     if (route === 'courses') return <Courses />
     if (route === 'settings') return <StudyCompassSettings />
     if (route === 'calendar-dashboard') {
@@ -180,7 +188,10 @@ function Workspace({ user, onLogout, logoutPending, logoutError }) {
           syllabusEnabled
           availability={availability.blocks}
           error={availability.error || syllabus.error}
-          availabilityPreview
+          loading={availability.loading}
+          onRetry={availability.reload}
+          availabilityEnabled
+          availabilityTimeZone={availability.timeZone}
         />
       )
     }
@@ -206,11 +217,16 @@ function Workspace({ user, onLogout, logoutPending, logoutError }) {
     if (route === 'onboarding-study-availability' || syllabusRoute) {
       return (
         <OnboardingStudyAvailability
+          key={availability.version}
           availability={availability}
-          onChange={(blocks) => persist({ ...availability, blocks })}
-          onReset={() => persist({ ...availability, blocks: [], completed: false, error: '' }, true)}
+          previousPreview={previousPreview.blocks}
+          signingOut={logoutPending}
+          onSave={availability.save}
+          onRemove={availability.remove}
+          onReload={availability.reload}
+          onTimeZone={availability.setTimeZone}
           onContinue={() => {
-            const error = persist({ ...availability, completed: true })
+            const error = availability.complete()
             if (!error) window.location.hash = '/syllabus-upload'
             return error
           }}

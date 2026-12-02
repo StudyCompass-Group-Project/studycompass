@@ -2,13 +2,12 @@
 
 Branch: `release/local-v0.1.0`.
 
-This checkpoint combines `server` and `onboarding-syllabus-upload` and connects
-the frontend to the existing authentication routes. The local backend uses the
-team's existing Neon database. It is not yet a complete working release:
-availability, syllabus review, and calendar data still use a labeled local
-preview, and saved database coursework is not loaded into those pages yet.
+This checkpoint combines the team's server and onboarding work. Authentication
+and study availability now use the existing backend and Neon database. Sample
+syllabus review, its deadlines, course cards, and settings controls remain
+previews. This is not yet the complete working release.
 
-## Run this checkpoint
+## Run locally
 
 With a clean working tree, from the repository root:
 
@@ -17,15 +16,15 @@ git switch release/local-v0.1.0
 git pull --ff-only origin release/local-v0.1.0
 ```
 
-Keep the working `server/.env` on your laptop. Authentication needs
-`CONNECTION_STRING` (the existing Neon connection string), `JWT_SECRET`,
-`PORT=5000`, `CLIENT_URL=http://localhost:5173`, and `NODE_ENV=development`.
-The backend reads `CONNECTION_STRING`, not `DATABASE_URL`; the example file now
-matches that existing code. Keep the existing Gemini settings for later work.
-Do not replace a working environment file or run `schema.sql` against the
-existing database to try this checkpoint. No database migration is included.
+Keep your working `server/.env`. The backend reads `CONNECTION_STRING` for the
+existing Neon database, plus `JWT_SECRET`, `PORT=5000`,
+`CLIENT_URL=http://localhost:5173`, and `NODE_ENV=development`. Keep the existing
+Gemini settings for later work. No migration is included; do not replace a
+working environment file or run `schema.sql` against the existing database.
 
-Use the working Node 24 installation. In one terminal, from the repository root:
+Use the working Node 24 installation. Run each process in a separate terminal,
+starting from the repository root. Restart the backend as well as the frontend
+after pulling this checkpoint: the backend now accepts the Other category.
 
 ```sh
 cd server
@@ -33,111 +32,146 @@ npm ci
 npm run dev
 ```
 
-In a second terminal, from the repository root:
-
 ```sh
 cd client
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. The frontend sends relative `/api` requests;
-Vite proxies them to `http://localhost:5000`. The backend must be running.
-If port 5173 is occupied, stop the older frontend process and retry. Use
-`localhost` consistently instead of switching to `127.0.0.1`.
+Open `http://localhost:5173`. Vite proxies relative `/api` requests to the backend
+at `http://localhost:5000`. If 5173 is occupied, stop the older frontend process
+before retrying. Use localhost consistently instead of mixing it with 127.0.0.1.
+For a local built-bundle check, `npm run build` then `npm run preview` from
+`client` uses the same proxy. Keep the backend in development mode. This is
+local setup, not a hosted deployment configuration.
 
-For a local production-bundle check, `npm run build` then `npm run preview`
-from `client` also proxies `/api` to the backend. Keep the backend in its local
-development configuration. This proxy setup is not a hosted deployment setup.
+## Authentication
 
-## Authentication behavior
+The frontend uses the team's `/api/auth/register`, `/login`, `/me`, and
+`/logout` routes. Registration logs in separately, and /me confirms the cookie
+before opening the workspace. Reload restores the session. Only an explicit
+401 signs the user out; network failures show an error and retry action.
 
-- Sign-in uses `POST /api/auth/login` with `{identifier, password}`, then
-  `GET /api/auth/me` to confirm the cookie works before opening the workspace.
-- Registration uses `POST /api/auth/register`, then logs in separately because
-  the existing registration route does not set a cookie. If automatic sign-in
-  fails after creation, the form offers Sign In rather than another registration.
-- Reload restores the session using `/api/auth/me`. An explicit 401 opens the
-  login screen. Network/server failures show a retry screen instead of assuming
-  the account is signed out. Protected pages never render during this check.
-- Sign out is available on every workspace page and calls `POST /api/auth/logout`.
-  A failed logout retains the page and explains that sign-out must be retried.
-- The server's HttpOnly cookie lasts up to seven days. There is no separate
-  30-day remember-me option. Password reset is still unavailable.
-- Credentials and tokens are not written to browser storage. Preview data is
-  stored in a separate `sessionStorage` namespace for each authenticated user ID.
-  It remains in the same tab after signing out and back in as that user. Another
-  account starts with its own empty preview. The earlier anonymous preview is
-  neither deleted nor imported into an account. This separation is not encryption
-  or a substitute for the backend's existing ownership checks.
+Sign-out is available on all pages. A failed logout retains the session and
+shows an error. The server's HttpOnly cookie lasts up to seven days; the client
+does not write passwords or tokens to browser storage. Password reset remains
+unavailable. A PowerShell `-WebSession` does not sign the browser in.
 
-## Connected pages
+## Saved availability
+
+- Startup reads `GET /api/settings` for the authenticated account and time zone,
+  and `GET /api/availability` for its saved blocks. A load failure is not shown
+  as an empty schedule.
+- Add, edit, and remove use the existing `POST /api/availability`,
+  `PATCH /api/availability/:id`, and `DELETE /api/availability/:id` routes.
+  They update one record at a time, keeping the returned database ID. The server
+  continues enforcing user ownership in every query.
+- New accounts with UTC and no blocks are prompted to choose a time zone before
+  adding a commitment. The device's zone is suggested. Confirming uses the
+  existing `PATCH /api/settings` with only `timezone`. To keep UTC, enter UTC
+  and confirm it. This control is offered only while the saved block list is empty;
+  existing blocks are not silently reinterpreted when signing in elsewhere.
+- Weekly blocks store selected weekdays and a first occurrence on or after the
+  chosen start date. One-time and overnight blocks retain their local dates and
+  times in the account's zone. The calendar shows that zone explicitly.
+- Existing daily rules, weekly rules, and weekly rules without BYDAY can load.
+  Unsupported recurrence constraints, full-day/multi-day rows, or malformed
+  records show an error rather than silently dropping them or marking time free.
+- The form rejects a nonexistent or ambiguous clock time on the first occurrence
+  date instead of silently shifting it. The backend planner now reconstructs
+  recurring local start AND end times, so overnight shifts remain correct across
+  daylight-saving changes instead of reusing a fixed UTC duration.
+- The Other category maps to `other`, an additive option on the existing route.
+  All previous category spellings remain supported. No new table is needed.
+- During a save, duplicate actions and sign-out are disabled. A network failure
+  might happen after a write committed, so uncertain results require reloading
+  saved availability before another write. Reloading clears the form and shows
+  the server's records; the client never automatically repeats a POST.
+- Continuing with no blocks is allowed. The API derives availability completion
+  from actual rows, so its count stays zero after an empty-schedule skip.
+  Only the skip navigation is remembered in this tab.
+- Earlier tab-local preview blocks are not automatically uploaded or deleted.
+  When readable, they appear under Earlier preview blocks for reference.
+  Re-enter any wanted records to save them to the account.
+
+The remaining syllabus preview is still isolated by authenticated user ID in
+sessionStorage. It survives refresh in the same tab, but is not database-backed
+or guaranteed to survive closing the tab. Source-file bytes remain in memory.
+No visual LLM request is made by the preview flow.
+
+## Routes
 
 | Route | Current behavior |
 | --- | --- |
-| `#/login` | Real sign-in and registration; signed-in users return to their preview workspace |
-| `#/onboarding-study-availability` | Edit tab-local blocked time shared with the calendar |
-| `#/syllabus-upload` | Select a PDF/image and prepare labeled sample information |
-| `#/syllabus-review` | Edit a draft and explicitly approve its deadlines |
-| `#/calendar-dashboard` | View locally approved deadlines and blocked time |
-| `#/courses` | Sample course cards, filtering, and links into syllabus upload/settings |
-| `#/settings` | Real signed-in identity; settings controls remain an unsaved preview |
+| `#/login` | Real registration, login, session restoration, and logout |
+| `#/onboarding-study-availability` | Load, add, edit, and remove account-backed blocked time |
+| `#/syllabus-upload` | Select a file and prepare labeled sample information |
+| `#/syllabus-review` | Edit and approve tab-local sample deadlines |
+| `#/calendar-dashboard` | Saved account availability plus locally reviewed sample deadlines |
+| `#/courses` | Sample course cards and navigation |
+| `#/settings` | Real signed-in identity; preference controls remain unsaved previews |
 
-New accounts start at availability. Returning users resume their preview in the
-same tab, or the requested workspace URL. This entry routing does not yet use
-the backend's onboarding status to load saved coursework.
+Entry routing uses saved availability and this tab's syllabus preview. It does
+not yet load saved coursework from the backend onboarding status.
 
 ## Check on the laptop
 
-1. Sign in with an existing test account, or create a new disposable account
-   through the UI. This now creates a real database user. A PowerShell
-   `-WebSession` does not sign the browser in; enter the same account in the UI.
-2. Confirm the displayed username, then reload. You should remain signed in.
-3. Add a blocked-time entry, continue with a sample syllabus, edit its details,
-   and approve it. Confirm its deadlines appear on the calendar after refresh.
-4. Visit Courses and Settings. Confirm your username and Sign out appear on
-   those pages and on availability/upload/review, including on a narrow screen.
-5. Sign out. Open `#/calendar-dashboard` or use Back: the login screen must
-   appear. Try a wrong password; it must show an error without opening a page.
-6. Sign in as another test account in the same tab. It must not show the first
-   account's draft or blocked time. Sign out and back in as the first account
-   to confirm its preview is still there. Closing the tab can clear this data.
-7. Stop the backend and reload. Confirm there is a connection error and a Retry
-   connection button. Restart the backend and retry.
+1. Sign in and open Study Availability. With a fresh account, confirm your time
+   zone (for example America/Los_Angeles) before adding blocks.
+2. Add a recurring block on two weekdays, with a start date this week or next.
+   Add a one-time block, then an overnight block such as 11 PM–2 AM.
+3. Refresh and confirm all three are still listed with the same dates and hours.
+   Open the calendar and check the appropriate week, including the overnight
+   block's following-day segment.
+4. Edit one block's title and time; refresh to confirm the edit. Remove one block,
+   confirm the deletion, and refresh again.
+5. Sign out, close the tab, reopen the app, and sign in as the same account.
+   The remaining availability should load. Test in another browser too if useful.
+6. Sign in as a second test account. It must not display the first account's blocks.
+7. To inspect onboarding progress for the same browser account, open
+   `http://localhost:5173/api/onboarding/status`. With at least one saved block
+   and no database coursework, expect availability.done=true, a positive count,
+   and next_step="syllabus".
+8. Stop the backend and attempt an edit. The form must not claim success.
+   Restart the backend, reload saved availability when prompted, and inspect
+   the saved result before trying again.
 
-Source-file bytes remain in memory only: reload requires reselecting the file
-for side-by-side review. No visual LLM call is made. Preview actions do not
-change `/api/onboarding/status`, because their database save routes are the next
-integration step. Its `timezone: "UTC"` is the account's current server default;
-the preview still uses the browser's time zone.
+These actions save real records to the existing Neon database. Sample syllabus
+approval still does not mark the server's syllabus step complete.
 
 ## Verification
 
+From `client`:
+
 ```sh
-cd client
 npm test
 npm run lint
 npm run build
 ```
 
-All 52 tests pass in UTC and America/Los_Angeles. They cover authentication
-request contracts, cookie verification, timeout/401/server-error behavior,
-partial registration success, per-account preview storage, validation, calendar
-dates, availability conflicts, and syllabus review/storage behavior. Authentication
-service tests use controlled responses; they do not access the team's Neon data.
-The production build passes. Lint has one existing `set-state-in-effect` warning
-in `SyllabusSource.jsx` and no new warnings.
+From `server`:
 
-The user confirmed health, registration, login, `/auth/me`, and onboarding status
-against the live local backend/Neon database. This checkout has no database
-credentials. Full browser interaction and visual checks are still pending:
-browser access was blocked by an automatic approval review usage limit.
-Use the laptop steps above to verify the integrated UI with the live backend.
+```sh
+npm test
+```
+
+All 67 frontend tests pass in UTC and America/Los_Angeles. The 5 backend tests
+cover availability route validation and ownership parameters plus recurring
+overnight shifts across daylight-saving changes. Service tests use controlled
+responses, and route tests stub the database; no live Neon writes are performed.
+The production build passes. Lint has one pre-existing set-state-in-effect
+warning in SyllabusSource.jsx and no new warnings.
+
+The user verified sign-in, refresh persistence, and sign-out in their browser.
+Health, registration, /me, and onboarding status also succeeded against their
+local backend and Neon. Availability's new browser flow still needs the laptop
+checks above. Automated browser interaction was previously blocked by an
+automatic approval review usage limit; no visual QA of this checkpoint is claimed.
 
 ## Next milestone
 
-Connect study availability to the existing authenticated save/load routes,
-including the account time zone. Then connect reviewed syllabus data, courses,
-calendar, and planning to their existing backend routes. Keep visual extraction
-outside this release's current scope. Reconcile the checked-in schema with the
-working database separately before documenting a fresh database installation.
+Persist reviewed syllabus/course/deadline data through the existing authenticated
+routes, then load courses and calendar data from the database and connect planning.
+Visual extraction remains outside the current release scope. Reconcile the
+checked-in schema with the working database separately before documenting a
+fresh database installation.

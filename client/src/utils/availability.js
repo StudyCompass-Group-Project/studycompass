@@ -28,7 +28,7 @@ export function validateBlockedTime(block = {}) {
   const errors = {}
   if (typeof block.title !== 'string' || !block.title.trim())
     errors.title = 'Give this commitment a name.'
-  else if (block.title.trim().length > 80) errors.title = 'Use 80 characters or fewer.'
+  else if (block.title.trim().length > 255) errors.title = 'Use 255 characters or fewer.'
   if (!CATEGORIES.includes(block.category)) errors.category = 'Choose a category.'
   if (typeof block.recurring !== 'boolean') errors.recurring = 'Choose whether this repeats weekly.'
   if (
@@ -40,6 +40,7 @@ export function validateBlockedTime(block = {}) {
   )
     errors.days = 'Choose at least one day of the week.'
   if (block.recurring === false && !isDate(block.date)) errors.date = 'Choose a valid date.'
+  if (block.recurring && block.startDate !== undefined && !isDate(block.startDate)) errors.startDate = 'Choose a valid start date.'
   if (!isTime(block.start)) errors.start = 'Enter a valid start time.'
   if (!isTime(block.end)) errors.end = 'Enter a valid end time.'
   else if (block.start === block.end)
@@ -73,6 +74,7 @@ export function normalizeBlock(block) {
     end: block.end,
     recurring: block.recurring,
     date: block.recurring ? '' : block.date,
+    ...(block.recurring && block.startDate ? { startDate: block.startDate } : {}),
   }
 }
 
@@ -93,7 +95,7 @@ export function availabilityEvents(blocks, firstDate, lastDate) {
     const key = toDateKey(day)
     for (const block of blocks) {
       const matches = block.recurring
-        ? block.days.includes((day.getDay() + 6) % 7)
+        ? (!block.startDate || key >= block.startDate) && block.days.includes((day.getDay() + 6) % 7)
         : block.date === key
       if (!matches) continue
       const overnight = timeToMinutes(block.end) < timeToMinutes(block.start)

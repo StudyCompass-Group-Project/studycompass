@@ -1,10 +1,5 @@
-export class ApiError extends Error {
-  constructor(message, status = 0) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
-}
+import { ApiError, createApiClient } from './apiClient.js'
+export { ApiError } from './apiClient.js'
 
 export class AccountCreatedError extends Error {
   constructor() {
@@ -16,41 +11,8 @@ export class AccountCreatedError extends Error {
 // Relative URLs use Vite's local API proxy. The server owns the HttpOnly cookie;
 // neither passwords nor tokens are written to browser storage by this client.
 export function createAuthApi(fetchRequest = (...args) => fetch(...args), timeoutMs = 15000) {
-  async function request(path, { body, method = 'GET', signal } = {}) {
-    const controller = new AbortController()
-    const cancel = () => controller.abort()
-    if (signal?.aborted) controller.abort()
-    signal?.addEventListener('abort', cancel, { once: true })
-    const timeout = setTimeout(cancel, timeoutMs)
-    try {
-      const response = await fetchRequest(`/api/auth/${path}`, {
-        method,
-        credentials: 'include',
-        cache: 'no-store',
-        headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-        signal: controller.signal,
-      })
-      const data = await response.json().catch(() => null)
-      if (!response.ok) {
-        const message = response.status >= 500
-          ? 'The server could not complete the request. Check that the backend is running and try again.'
-          : (typeof data?.error === 'string' ? data.error : 'The request could not be completed. Please try again.')
-        throw new ApiError(message, response.status)
-      }
-      if (!data) throw new ApiError('The server returned an unexpected response. Please try again.', response.status)
-      return data
-    } catch (error) {
-      if (signal?.aborted) throw error
-      if (error instanceof ApiError) throw error
-      throw new ApiError(controller.signal.aborted
-        ? 'The server took too long to respond. Please try again.'
-        : 'Could not reach the server. Check that the backend is running and try again.')
-    } finally {
-      clearTimeout(timeout)
-      signal?.removeEventListener('abort', cancel)
-    }
-  }
+  const client = createApiClient(fetchRequest, timeoutMs)
+  const request = (path, options) => client(`/auth/${path}`, options)
 
   async function me(options) {
     const { user } = await request('me', options)

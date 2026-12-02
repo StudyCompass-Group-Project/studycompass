@@ -102,12 +102,17 @@ export function buildBusyIntervals({ blocks, classSchedules, sessions, rangeStar
       warnings.push(`"${b.name}": ignored repeat settings ${rule.ignored.join(", ")}.`);
     }
     const firstDay = Date.UTC(base.year, base.month - 1, base.day);
-    const duration = be - bs;
+    const baseEnd = localParts(be, tz);
+    const endDayOffset = Math.round((Date.UTC(baseEnd.year, baseEnd.month - 1, baseEnd.day) - firstDay) / DAY);
     for (const d of dates) {
       if (Date.UTC(d.year, d.month - 1, d.day) < firstDay) continue; // before it began
       if (!rule.days.has(d.weekday)) continue;
-      const s = zonedToUtc(d.year, d.month, d.day, base.hour, base.minute, tz).getTime();
-      push(s, s + duration);
+      const endDay = addDays(d.year, d.month, d.day, endDayOffset);
+      const s = zonedToUtc(d.year, d.month, d.day, base.hour, base.minute, tz).getTime() + base.second * 1000;
+      // Repeat local start/end times, not the UTC duration of the first shift.
+      // An overnight shift can be one hour shorter/longer when clocks change.
+      const e = zonedToUtc(endDay.year, endDay.month, endDay.day, baseEnd.hour, baseEnd.minute, tz).getTime() + baseEnd.second * 1000;
+      push(s, e);
     }
   }
 

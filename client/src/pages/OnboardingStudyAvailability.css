@@ -178,6 +178,13 @@
   flex-direction: column;
   gap: 18px;
 }
+.sc-av-form-fields { display: flex; flex-direction: column; gap: 18px; }
+.sc-av-zone { margin-bottom: 20px; }
+.sc-av-zone h2 { font-size: 16px; margin-bottom: 8px; }
+.sc-av-zone summary { cursor: pointer; font-weight: 600; }
+.sc-av-zone-actions { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.sc-av-zone-actions .sc-av-field { flex: 1; min-width: min(260px, 100%); }
+.sc-av-zone input { width: 100%; border: 1px solid #d6d6d9; border-radius: 7px; padding: 10px 12px; background: #fff; }
 .sc-av-form fieldset {
   min-width: 0;
   border: 0;
