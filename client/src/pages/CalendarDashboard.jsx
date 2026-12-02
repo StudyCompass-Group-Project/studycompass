@@ -24,7 +24,6 @@ import { availabilityEvents, findStudyPlanConflicts } from '../utils/availabilit
 import { localDateTime } from '../utils/availabilityApi.js'
 import './CalendarDashboard.css'
 
-// Later, pass saved events plus loading/error/onRetry from the API layer.
 // This page owns display state only; it never writes back to the schedule.
 export default function CalendarDashboard({
   events = [],
@@ -38,12 +37,13 @@ export default function CalendarDashboard({
   syllabusEnabled = false,
   reviewedCourses = [],
   initialDate,
+  initialCourse = 'all',
 }) {
   const [today] = useState(() => fromDateKey(localDateTime(new Date(), availabilityTimeZone).date))
   const [date, setDate] = useState(() => initialDate ? fromDateKey(initialDate) : today)
   const [view, setView] = useState('week')
   const [query, setQuery] = useState('')
-  const [course, setCourse] = useState('all')
+  const [course, setCourse] = useState(initialCourse)
   const [selectedEvent, setSelectedEvent] = useState(null)
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export default function CalendarDashboard({
   }, [])
 
   const courses = [
-    ...new Set(events.map((event) => event.course).filter(Boolean)),
+    ...new Set([...events.map((event) => event.course).filter(Boolean), ...(initialCourse === 'all' ? [] : [initialCourse])]),
   ].sort()
   const days = view === 'week' ? getWeekDays(date) : getMonthDays(date)
   // Expand recurrence for the visible range AND the dashboard's today/next-week
@@ -101,9 +101,9 @@ export default function CalendarDashboard({
         <main id="calendar-dashboard" className="sc-main" tabIndex={-1}>
           {syllabusEnabled && reviewedCourses.length > 0 && <section className="sc-syllabus-summary" aria-labelledby="reviewed-courses-heading">
             <div className="sc-syllabus-summary-heading"><div><h2 id="reviewed-courses-heading">Reviewed syllabus information</h2>
-              <p>Confirmed preview data · {events.length} deadlines from {reviewedCourses.length} {reviewedCourses.length === 1 ? 'syllabus' : 'syllabi'}. Automatic extraction is not connected.</p></div>
+              <p>Saved to your account · {reviewedCourses.length} reviewed {reviewedCourses.length === 1 ? 'syllabus' : 'syllabi'}.</p></div>
               <a className="sc-button" href="#/syllabus-upload">Upload another syllabus</a></div>
-            {reviewedCourses.map(record => <details key={record.id}><summary>{record.course.code ? `${record.course.code} · ` : ''}{record.course.name}</summary>
+            {reviewedCourses.map(record => <details key={record.id}><summary>{record.course.code ? `${record.course.code} · ` : ''}{record.course.name}{record.isSample && ' · Sample data'}</summary>
               <dl><div><dt>Instructor</dt><dd>{record.course.instructor || 'Not supplied'}</dd></div><div><dt>Term</dt><dd>{record.course.term || 'Not supplied'}</dd></div>
                 <div><dt>Topics</dt><dd>{record.course.topics || 'Not supplied'}</dd></div><div><dt>Course notes</dt><dd>{record.course.notes || 'None'}</dd></div>
                 <div><dt>Source</dt><dd>{record.source.name}</dd></div></dl>
@@ -160,7 +160,7 @@ export default function CalendarDashboard({
               </button>
             )}
             <span className="sc-filter-note">
-              Blocked hours: {availabilityTimeZone}. Sample deadlines retain their entered dates and times.
+              Schedule time zone: {availabilityTimeZone}. Unknown due times stay unspecified.
             </span>
           </div>
           <div className="sc-content-grid">
@@ -253,6 +253,7 @@ export default function CalendarDashboard({
       {selectedEvent && (
         <EventDetailsDialog
           event={selectedEvent}
+          timeZone={availabilityTimeZone}
           isDemo={isDemo}
           onClose={() => setSelectedEvent(null)}
         />

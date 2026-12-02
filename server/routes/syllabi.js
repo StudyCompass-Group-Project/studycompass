@@ -7,6 +7,7 @@ import { validateId } from "../middleware/validateId.js";
 import { uploadSyllabus } from "../middleware/upload.js";
 import { consumeAiQuota } from "../utils/aiQuota.js";
 import { extractSyllabus } from "../services/gemini.js";
+import { parseManualSyllabus } from "../utils/manualSyllabus.js";
 import {
   HttpError,
   parseId,
@@ -18,6 +19,7 @@ import {
   parseInteger,
   parseEnum,
   parseClassSchedule,
+  parseQueryBoolean,
 } from "../utils/validate.js";
 
 const router = Router();
@@ -36,6 +38,34 @@ router.param("id", validateId);
 // set at upload time when the student already has the course.
 
 const STATUS_SQL = "CASE WHEN s.applied_at IS NULL THEN 'pending' ELSE 'applied' END";
+
+// Manual handoff for the local release. It does not upload file bytes or call AI.
+// A stable draft ID makes retries recover the same pending/applied syllabus.
+router.post('/manual', async (req, res) => {
+  const body = req.body ?? {};
+  if (body.confirmed !== true) throw new HttpError(400, 'Confirm the reviewed information before saving.');
+  const timezone = await getUserTimezone(req.userId);
+  if (body.timezone !== timezone) throw new HttpError(409, 'Your account time zone changed. Reload the review before saving.');
+  const parsed = parseManualSyllabus(body.review, timezone);
+  const result = await withTransaction(async client => {
+    // Lock even when no row exists yet, so simultaneous retries cannot create
+    // separate syllabi. The lock is scoped to this user and draft, not the app.
+    await client.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2))', [req.userId, parsed.manual_draft_id]);
+    const existing = await client.query(
+      `SELECT id, course_id, original_filename, uploaded_at, applied_at, parsed_metadata AS parsed
+         FROM syllabi WHERE user_id = $1 AND parsed_metadata->>'manual_draft_id' = $2
+         ORDER BY id LIMIT 1`, [req.userId, parsed.manual_draft_id]);
+    if (existing.rows.length) return { record: existing.rows[0], created: false };
+    const made = await client.query(
+      `INSERT INTO syllabi (user_id, course_id, original_filename, parsed_metadata)
+       VALUES ($1, NULL, $2, $3)
+       RETURNING id, course_id, original_filename, uploaded_at, applied_at, parsed_metadata AS parsed`,
+      [req.userId, parsed.review.source.name, JSON.stringify(parsed)]);
+    return { record: made.rows[0], created: true };
+  });
+  res.status(result.created ? 201 : 200).json({ ...result.record,
+    status: result.record.applied_at ? 'applied' : 'pending' });
+});
 
 // ---------------------------------------------------------------------------
 // POST /api/syllabi
@@ -80,20 +110,22 @@ router.post("/", uploadSyllabus, async (req, res) => {
 router.get("/", async (req, res) => {
   const courseId = parseId(req.query.course_id, "course_id");
   const status = parseEnum(req.query.status, "status", ["pending", "applied"]);
+  const includeParsed = parseQueryBoolean(req.query.include_parsed, 'include_parsed') ?? false;
   const { rows } = await pool.query(
     `SELECT s.id, s.course_id, c.name AS course_name, s.original_filename,
             s.uploaded_at, s.applied_at, ${STATUS_SQL} AS status,
             s.parsed_metadata->'course'->>'name' AS detected_name,
             CASE WHEN jsonb_typeof(s.parsed_metadata->'assignments') = 'array'
                  THEN jsonb_array_length(s.parsed_metadata->'assignments') ELSE 0 END
-              AS assignment_count
+              AS assignment_count,
+            CASE WHEN $4::boolean THEN s.parsed_metadata ELSE NULL END AS parsed
        FROM syllabi s
        LEFT JOIN courses c ON c.id = s.course_id
       WHERE s.user_id = $1
         AND ($2::int IS NULL OR s.course_id = $2)
         AND ($3::text IS NULL OR ${STATUS_SQL} = $3)
       ORDER BY s.uploaded_at DESC, s.id DESC`,
-    [req.userId, courseId, status]
+    [req.userId, courseId, status, includeParsed]
   );
   res.json(rows);
 });
@@ -177,8 +209,8 @@ router.post("/:id/apply", async (req, res) => {
   const applySchedule = parseBoolean(body.apply_schedule, "apply_schedule"); // null if not sent
   const applyCourseInfo = parseBoolean(body.apply_course_info, "apply_course_info") ?? false;
   const attachTo = parseId(body.course_id, "course_id");
-  const courseOverrides = parseCourseOverrides(body.course);
-  const editedAssignments = parseEditedAssignments(body.assignments);
+  let courseOverrides = parseCourseOverrides(body.course);
+  let editedAssignments = parseEditedAssignments(body.assignments);
   const editedSchedule =
     body.class_schedule === undefined ? undefined : parseClassSchedule(body.class_schedule, "class_schedule");
 
@@ -217,7 +249,21 @@ router.post("/:id/apply", async (req, res) => {
   }
   const creating = targetCourseId === null;
 
-  const meta = syllabus.parsed_metadata ?? {};
+  let meta = syllabus.parsed_metadata ?? {};
+  let manual = null;
+  if (meta.source === 'manual') {
+    if (body.confirmed !== true) throw new HttpError(400, 'Confirm the reviewed information before applying it.');
+    const timezone = await getUserTimezone(req.userId);
+    if (body.timezone !== timezone) throw new HttpError(409, 'Your account time zone changed. Reload the review before saving.');
+    manual = parseManualSyllabus(body.review ?? meta.review, timezone);
+    if (manual.manual_draft_id !== meta.manual_draft_id) throw new HttpError(400, 'This review belongs to a different syllabus.');
+    const { name, code, semester, teacher_name } = manual.course;
+    courseOverrides = { name, code, semester, teacher_name };
+    editedAssignments = manual.assignments;
+    meta = manual;
+  } else if (body.review !== undefined) {
+    throw new HttpError(400, 'Use the existing course and assignments fields to review an extracted syllabus.');
+  }
   const extracted = meta.course ?? {};
 
   // --- the course to create (details = Gemini's, overridden by what the student edited) ---
@@ -235,7 +281,7 @@ router.post("/:id/apply", async (req, res) => {
     if (!merged.name) {
       throw new HttpError(400, "course.name is required: no course name was found in the syllabus.");
     }
-    newCourse = { ...merged, units: merged.units ?? 3 }; // 3 credits when nothing says otherwise
+    newCourse = { ...merged, units: manual ? null : merged.units ?? 3 }; // Manual reviews do not invent credit hours.
   }
 
   // --- assignments ---
@@ -309,13 +355,14 @@ router.post("/:id/apply", async (req, res) => {
     }
 
     // Don't create an assignment that already exists with the same title and due time
-    const existing = await client.query("SELECT title, due_date FROM assignments WHERE course_id = $1", [courseId]);
-    const seen = new Set(existing.rows.map((r) => `${r.title.toLowerCase()}|${new Date(r.due_date).getTime()}`));
+    const existing = await client.query("SELECT id, title, due_date FROM assignments WHERE course_id = $1", [courseId]);
+    const seen = new Map(existing.rows.map((r) => [`${r.title.toLowerCase()}|${new Date(r.due_date).getTime()}`, r.id]));
+    const appliedLinks = [];
 
     let created = 0;
     let duplicates = 0;
     let missingDate = 0;
-    for (const a of items) {
+    for (const [index, a] of items.entries()) {
       if (!a.due_date) {
         missingDate++; // assignments.due_date is NOT NULL: these need a date from the student
         continue;
@@ -323,15 +370,25 @@ router.post("/:id/apply", async (req, res) => {
       const key = `${a.title.toLowerCase()}|${new Date(a.due_date).getTime()}`;
       if (seen.has(key)) {
         duplicates++;
+        if (manual) appliedLinks.push({ assignment_id: seen.get(key), deadline_id: manual.review.deadlines[index].id, due_date: a.due_date });
         continue;
       }
-      seen.add(key);
-      await client.query(
+      const inserted = await client.query(
         `INSERT INTO assignments (course_id, title, description, due_date, completed, estimated_hours)
-         VALUES ($1, $2, $3, $4, FALSE, $5)`,
+         VALUES ($1, $2, $3, $4, FALSE, $5) RETURNING id`,
         [courseId, a.title, a.description ?? null, a.due_date, a.estimated_hours ?? null]
       );
+      seen.set(key, inserted.rows[0].id);
+      if (manual) appliedLinks.push({ assignment_id: inserted.rows[0].id, deadline_id: manual.review.deadlines[index].id, due_date: a.due_date });
       created++;
+    }
+
+    if (manual) {
+      // Preserve topics, notes, missing source times, and explicit planning cutoffs
+      // beside stable assignment IDs, atomically with the actual coursework.
+      await client.query('UPDATE syllabi SET parsed_metadata = $1 WHERE id = $2', [
+        JSON.stringify({ ...manual, applied_assignment_links: appliedLinks }), syllabus.id,
+      ]);
     }
 
     let scheduleApplied = false;

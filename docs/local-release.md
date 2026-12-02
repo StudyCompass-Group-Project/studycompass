@@ -2,10 +2,11 @@
 
 Branch: `release/local-v0.1.0`.
 
-This checkpoint combines the team's server and onboarding work. Authentication
-and study availability now use the existing backend and Neon database. Sample
-syllabus review, its deadlines, course cards, and settings controls remain
-previews. This is not yet the complete working release.
+This checkpoint combines the team's server and onboarding work. Authentication,
+study availability, approved syllabus reviews, courses, and assignment deadlines
+now use the existing backend and Neon database. The calendar and course cards
+read saved records. Study-plan generation and settings controls still need
+integration. This is not yet the complete working release.
 
 ## Run locally
 
@@ -24,7 +25,7 @@ working environment file or run `schema.sql` against the existing database.
 
 Use the working Node 24 installation. Run each process in a separate terminal,
 starting from the repository root. Restart the backend as well as the frontend
-after pulling this checkpoint: the backend now accepts the Other category.
+after pulling this checkpoint: the backend now accepts manual syllabus reviews.
 
 ```sh
 cd server
@@ -94,10 +95,44 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
   When readable, they appear under Earlier preview blocks for reference.
   Re-enter any wanted records to save them to the account.
 
-The remaining syllabus preview is still isolated by authenticated user ID in
-sessionStorage. It survives refresh in the same tab, but is not database-backed
-or guaranteed to survive closing the tab. Source-file bytes remain in memory.
-No visual LLM request is made by the preview flow.
+## Saved syllabus reviews and coursework
+
+- Select a PDF, PNG, or JPG, then choose **Enter syllabus details** for an empty
+  manual form or **Try sample data** for labeled examples. File bytes stay on the
+  device. No visual LLM request is made by either frontend path.
+- Unapproved edits are cached in sessionStorage under the signed-in user ID.
+  They survive refresh in the same tab, but are not guaranteed to survive closing
+  it. Re-select the matching source file to preview it after a refresh.
+- **Confirm & open calendar** sends the reviewed metadata to the additive
+  `POST /api/syllabi/manual` route, then reuses the team's existing
+  `POST /api/syllabi/:id/apply` transaction to create the course and assignments.
+  The original AI upload route and extracted-syllabus apply contract remain
+  available for later integration; the frontend does not call the AI upload.
+- Course topics, notes, deadline kinds, source metadata, sample labels, and links
+  to assignment IDs are stored in the existing `syllabi.parsed_metadata` JSONB.
+  No table or migration is needed. Unknown credit hours remain null.
+- Dates and times use the account time zone. When the syllabus gives no time,
+  the user must explicitly choose a **planning cutoff**. The assignment's required
+  timestamp uses that cutoff, while the review and calendar preserve the unknown
+  source due time. A changed account zone does not move the original date-only
+  deadline; its cutoff instant is displayed in the current account zone.
+- Each draft has a stable ID. A transaction-scoped advisory lock deduplicates
+  preparation by account and draft; the existing conditional apply claim prevents
+  repeated approval from creating another course. No POST is automatically retried.
+  A failed apply rolls back the course, assignments, metadata, and applied status.
+- An uncertain save requires **Reload saved coursework**. If approval completed,
+  the saved records are loaded; otherwise the pending review can be resumed.
+  A browser-cache failure after a confirmed database save does not undo success.
+- Startup and approval read `GET /api/courses`, `/api/assignments`, and
+  `/api/syllabi?include_parsed=true`. Assignment edits, completion, and deletions
+  made through existing backend routes take precedence over review snapshots.
+  Earlier non-manual coursework also displays from these real endpoints.
+- My Courses shows saved courses and real deadline counts. Search, work-status
+  filters, course details, and **View on calendar** work with these records.
+  Assignment editing/completion controls and plan generation are later milestones.
+- Earlier approved tab-local previews are kept under **Earlier local preview**
+  on the upload page. Choose **Review & save**, review the fields and cutoffs, and
+  approve to save one to the account. They are not silently migrated or deleted.
 
 ## Routes
 
@@ -105,14 +140,14 @@ No visual LLM request is made by the preview flow.
 | --- | --- |
 | `#/login` | Real registration, login, session restoration, and logout |
 | `#/onboarding-study-availability` | Load, add, edit, and remove account-backed blocked time |
-| `#/syllabus-upload` | Select a file and prepare labeled sample information |
-| `#/syllabus-review` | Edit and approve tab-local sample deadlines |
-| `#/calendar-dashboard` | Saved account availability plus locally reviewed sample deadlines |
-| `#/courses` | Sample course cards and navigation |
+| `#/syllabus-upload` | Select a file, start manual/sample review, or resume a pending review |
+| `#/syllabus-review` | Edit course details and deadlines, then explicitly approve to the account |
+| `#/calendar-dashboard` | Saved account availability and assignment deadlines |
+| `#/courses` | Real course cards, deadline counts, search, filters, and calendar navigation |
 | `#/settings` | Real signed-in identity; preference controls remain unsaved previews |
 
-Entry routing uses saved availability and this tab's syllabus preview. It does
-not yet load saved coursework from the backend onboarding status.
+Entry routing uses saved availability, pending/local drafts, and saved courses.
+The separate onboarding status endpoint derives progress from these database rows.
 
 ## Check on the laptop
 
@@ -136,8 +171,34 @@ not yet load saved coursework from the backend onboarding status.
    Restart the backend, reload saved availability when prompted, and inspect
    the saved result before trying again.
 
-These actions save real records to the existing Neon database. Sample syllabus
-approval still does not mark the server's syllabus step complete.
+The user has confirmed time-zone setup, editing, deleting, and refreshing blocked
+time. Cross-account and other-browser checks are still useful release checks.
+
+### Syllabus and coursework checkpoint
+
+1. Pull the release branch and restart both processes. Keep the working .env.
+2. Sign in, open syllabus upload, select a source file, and choose **Enter syllabus
+   details**. Enter a course name/code/term, topics, and notes.
+3. Add two future deadlines: one with a known due time, one with its due time blank
+   and an explicitly chosen planning cutoff. Check the displayed account zone.
+4. Check the confirmation box and approve. Verify both deadlines on the calendar;
+   the date-only one should say its due time is not specified and show the cutoff
+   in its details. Expand the reviewed syllabus to check topics and notes.
+5. Open My Courses. Confirm the real course, two deadlines, search, details, and
+   View on calendar. Refresh, sign out/in, and open a new tab to confirm persistence.
+6. In a second account, confirm the first account's course and deadlines are absent.
+7. Try sample data separately if desired. Its quiz needs a planning cutoff; approval
+   creates actual saved sample records, visibly labeled in courses and calendar.
+8. Stop the backend before approving another valid review. It must not claim
+   success. Restart it and use Reload saved coursework. If a write committed before
+   an interrupted response, recover the existing course instead of creating another.
+9. Open `http://localhost:5173/api/onboarding/status` in the same browser. After
+   approval, expect at least one applied syllabus and syllabus.done=true. The plan
+   step remains incomplete until planning is connected and a plan is saved.
+
+These checks save real records in Neon. This checkpoint adds no database reset or
+automatic migration. Review editing is available before approval; editing or
+deleting saved coursework through the UI is not part of this checkpoint.
 
 ## Verification
 
@@ -155,23 +216,25 @@ From `server`:
 npm test
 ```
 
-All 67 frontend tests pass in UTC and America/Los_Angeles. The 5 backend tests
-cover availability route validation and ownership parameters plus recurring
-overnight shifts across daylight-saving changes. Service tests use controlled
-responses, and route tests stub the database; no live Neon writes are performed.
+All 80 frontend tests pass in UTC and America/Los_Angeles. The 10 backend tests
+cover availability, daylight-saving recurrence, manual review validation, account
+ownership, approval retries, transaction rollback, and compatibility with the
+existing extracted-syllabus apply contract. Service tests use controlled responses,
+and route tests stub the database; no live Neon writes are performed.
 The production build passes. Lint has one pre-existing set-state-in-effect
 warning in SyllabusSource.jsx and no new warnings.
 
 The user verified sign-in, refresh persistence, and sign-out in their browser.
 Health, registration, /me, and onboarding status also succeeded against their
-local backend and Neon. Availability's new browser flow still needs the laptop
-checks above. Automated browser interaction was previously blocked by an
-automatic approval review usage limit; no visual QA of this checkpoint is claimed.
+local backend and Neon. The user also confirmed availability time-zone setup,
+editing, deleting, and refreshing. The new syllabus/coursework flow still needs
+the laptop checks above. Automated browser interaction was previously blocked by
+an automatic approval review usage limit; no visual QA of this checkpoint is claimed.
 
 ## Next milestone
 
-Persist reviewed syllabus/course/deadline data through the existing authenticated
-routes, then load courses and calendar data from the database and connect planning.
+Connect study-plan generation and saved study sessions to the existing planner
+routes, then finish assignment controls and settings integration.
 Visual extraction remains outside the current release scope. Reconcile the
 checked-in schema with the working database separately before documenting a
 fresh database installation.

@@ -67,7 +67,7 @@ export default function DashboardInsights({
           <p>Upload a syllabus to review assignments and due dates.</p>
         </div>
         <p className="sc-muted">
-          {syllabusEnabled ? 'Review sample information, then add confirmed deadlines to this calendar.' : 'Syllabus upload will be connected in a later task.'}
+          {syllabusEnabled ? 'Review a syllabus and approve its deadlines to save them to your account.' : 'Syllabus upload will be connected in a later task.'}
         </p>
         {syllabusEnabled && <a className="sc-button sc-button-dark" href="#/syllabus-upload">Upload syllabus</a>}
       </section>

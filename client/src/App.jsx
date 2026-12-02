@@ -7,12 +7,14 @@ import SyllabusManualReview from './pages/SyllabusManualReview.jsx'
 import Courses from './pages/courses.jsx'
 import StudyCompassSettings from './pages/StudyCompassSettings.jsx'
 import { readAvailability } from './utils/availability.js'
-import { approveSyllabus, emptySyllabusState, readSyllabusState, syllabusCalendarEvents, writeSyllabusState } from './utils/syllabus.js'
+import { emptySyllabusState, readSyllabusState, writeSyllabusState } from './utils/syllabus.js'
 import { authApi } from './services/authApi.js'
 import { createAccountStorage, initialWorkspaceRoute, workspaceRoutes } from './utils/accountStorage.js'
 import { SessionContext } from './components/auth/SessionContext.jsx'
 import SessionControls from './components/auth/SessionControls.jsx'
 import useAvailability from './hooks/useAvailability.js'
+import useCoursework from './hooks/useCoursework.js'
+import { courseLabel } from './utils/coursework.js'
 import './components/auth/SessionControls.css'
 
 const routeFromHash = () => window.location.hash.replace(/^#\//, '')
@@ -91,10 +93,14 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   // blocks with utils/availability.js, rather than maintain a second copy.
   const [previousPreview] = useState(() => readAvailability(storage))
   const availability = useAvailability(user.id, storage, onSessionExpired, logoutPending)
+  const coursework = useCoursework(user.id, availability.timeZone, availability.loaded, onSessionExpired, logoutPending || availability.pending)
   const [syllabus, setSyllabus] = useState(() => readSyllabusState(storage))
   const [sourceFile, setSourceFile] = useState(null)
   const [syllabusSaveError, setSyllabusSaveError] = useState('')
-  const entryRoute = initialWorkspaceRoute('', availability, syllabus)
+  const alreadyApplied = draft => draft && coursework.syllabi.some(row => row.status === 'applied' && row.parsed?.manual_draft_id === draft.id)
+  const draft = (alreadyApplied(syllabus.draft) ? null : syllabus.draft) || coursework.pending[0] || null
+  const entryRoute = initialWorkspaceRoute('', availability, { draft, courses: coursework.courses })
+  const [selectedCourse, setSelectedCourse] = useState('all')
   const [requestedRoute, setRoute] = useState(() => workspaceRoutes.includes(routeFromHash()) ? routeFromHash() : null)
   const route = requestedRoute ?? entryRoute
 
@@ -111,11 +117,11 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
       }
     }
     window.addEventListener('hashchange', handleRoute)
-    if (availability.loaded && !workspaceRoutes.includes(routeFromHash())) {
+    if (availability.loaded && coursework.loaded && !workspaceRoutes.includes(routeFromHash())) {
       window.location.hash = `/${entryRoute}`
     }
     return () => window.removeEventListener('hashchange', handleRoute)
-  }, [entryRoute, availability.loaded])
+  }, [entryRoute, availability.loaded, coursework.loaded])
 
   useEffect(() => {
     if (!syllabusSaveError) return
@@ -139,32 +145,34 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   }
 
   function updateDraft(draft) {
+    if (coursework.pendingSave) return 'Wait for the current approval to finish before starting another review.'
     if (syllabus.error) return syllabus.error
     return saveSyllabus({ ...syllabus, draft }, true)
   }
 
-  function confirmReview(draft, confirmed) {
+  async function confirmReview(draft, confirmed) {
     if (syllabus.error) return syllabus.error
-    try {
-      const next = approveSyllabus(syllabus, draft, confirmed)
-      const error = saveSyllabus(next)
-      if (!error) {
-        setSourceFile(null)
-        window.location.hash = '/calendar-dashboard'
-      }
-      return error
-    } catch (error) {
-      return error.message
-    }
+    const error = await coursework.approve(draft, confirmed)
+    if (error) return error
+    const next = { ...syllabus, draft: null, error: '' }
+    // Approval is already committed in Neon. A cache failure must not make it
+    // appear to have failed or invite duplicate submission.
+    try { writeSyllabusState(next, storage) } catch { /* Applied IDs suppress stale cached drafts after reload. */ }
+    setSyllabus(next)
+    setSyllabusSaveError('')
+    setSourceFile(null)
+    setSelectedCourse('all')
+    window.location.hash = '/calendar-dashboard'
+    return ''
   }
 
   function logout() {
-    if (availability.pending) return
+    if (availability.pending || coursework.pendingSave) return
     if (syllabusSaveError && !window.confirm('Your latest syllabus edits could not be saved. Sign out and discard those unsaved edits?')) return
     return onLogout()
   }
 
-  return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError, operationPending: availability.pending }}>
+  return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError, operationPending: availability.pending || coursework.pendingSave }}>
     {renderPage()}
   </SessionContext.Provider>
 
@@ -177,30 +185,43 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
         <button type="button" onClick={availability.reload}>Reload saved availability</button>
       </>}
     </div></main>
-    if (route === 'courses') return <Courses />
+    if (route === 'courses') return <Courses courses={coursework.courses} events={coursework.events}
+      loading={coursework.loading} error={coursework.error} onReload={coursework.reload}
+      timeZone={availability.timeZone} onViewCourse={course => { setSelectedCourse(courseLabel(course)); window.location.hash = '/calendar-dashboard' }} />
     if (route === 'settings') return <StudyCompassSettings />
     if (route === 'calendar-dashboard') {
       return (
         <CalendarDashboard
-          events={syllabusCalendarEvents(syllabus.courses)}
-          reviewedCourses={syllabus.courses}
-          initialDate={syllabus.courses.at(-1)?.deadlines.map(item => item.date).sort()[0]}
+          events={coursework.events}
+          reviewedCourses={coursework.records}
+          initialDate={coursework.events.filter(event => !event.completed && (selectedCourse === 'all' || event.course === selectedCourse)).map(event => event.date).sort()[0]}
+          initialCourse={selectedCourse}
           syllabusEnabled
           availability={availability.blocks}
-          error={availability.error || syllabus.error}
-          loading={availability.loading}
-          onRetry={availability.reload}
+          error={availability.error || coursework.error}
+          loading={availability.loading || coursework.loading}
+          onRetry={() => { availability.reload(); coursework.reload() }}
           availabilityEnabled
           availabilityTimeZone={availability.timeZone}
         />
       )
     }
     const syllabusRoute = route === 'syllabus-upload' || route === 'syllabus-review'
+    if (syllabusRoute && (!coursework.loaded || coursework.error)) return <main className="sc-session-status"><div>
+      <SessionControls /><h1>Saved coursework</h1>
+      {coursework.loading ? <p role="status">Loading your saved courses and reviews…</p> : <>
+        <p role="alert">{coursework.error}</p><button type="button" onClick={coursework.reload}>Reload saved coursework</button>
+      </>}
+    </div></main>
     if (syllabusRoute && availability.completed && !availability.error) {
       if (route === 'syllabus-review' && !syllabus.error)
-        return <SyllabusManualReview draft={syllabus.draft} file={sourceFile} onFile={setSourceFile}
-          onChange={updateDraft} onApprove={confirmReview} saveError={syllabusSaveError} />
-      return <OnboardingSyllabusUpload draft={syllabus.draft} loadError={syllabus.error}
+        return <SyllabusManualReview key={draft?.id ?? 'empty'} draft={draft} file={sourceFile} onFile={setSourceFile}
+          onChange={updateDraft} onApprove={confirmReview} saveError={syllabusSaveError}
+          busy={coursework.pendingSave || logoutPending || availability.pending} timeZone={availability.timeZone} />
+      return <OnboardingSyllabusUpload draft={draft} loadError={syllabus.error}
+        timeZone={availability.timeZone}
+        previousCourses={syllabus.courses.filter(record => !alreadyApplied(record))}
+        pendingReviews={coursework.pending.filter(record => record.id !== draft?.id)}
         saveError={syllabusSaveError}
         onReset={() => {
           const error = saveSyllabus(emptySyllabusState())
@@ -208,6 +229,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
           return error
         }}
         onReady={(draft, file) => {
+          if (coursework.pendingSave) return 'Wait for the current approval to finish before starting another review.'
           const error = updateDraft(draft)
           setSourceFile(file)
           if (!error) window.location.hash = '/syllabus-review'
@@ -220,7 +242,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
           key={availability.version}
           availability={availability}
           previousPreview={previousPreview.blocks}
-          signingOut={logoutPending}
+          signingOut={logoutPending || coursework.pendingSave}
           onSave={availability.save}
           onRemove={availability.remove}
           onReload={availability.reload}

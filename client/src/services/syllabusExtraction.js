@@ -1,9 +1,8 @@
 import { addDays, toDateKey } from '../utils/calendar.js'
 import { sourceMetadata, validateSyllabusFile } from '../utils/syllabus.js'
 
-// Replace this adapter with the future server API. Keep the normalized review
-// model and manual approval boundary. Never put a provider key in client code.
-// These fixtures are deliberately unrelated to the selected file's contents.
+// Explicit demo fixtures, unrelated to the selected file's contents. Both these
+// fixtures and a blank manual review use the existing approval flow after review.
 export function createSampleExtraction(file, now = new Date(), id = crypto.randomUUID()) {
   const error = validateSyllabusFile(file)
   if (error) throw new Error(error)
@@ -25,6 +24,13 @@ export function createSampleExtraction(file, now = new Date(), id = crypto.rando
       { id: 'project', title: 'Project proposal (sample)', kind: 'Project', topic: 'Data structures', date: toDateKey(addDays(now, 10)), time: '17:00', notes: '' },
     ],
   }
+}
+
+export function createManualReview(file, id = crypto.randomUUID()) {
+  const error = validateSyllabusFile(file)
+  if (error) throw new Error(error)
+  return { id, isSample: false, source: sourceMetadata(file),
+    course: { name: '', code: '', instructor: '', term: '', topics: '', notes: '' }, deadlines: [] }
 }
 
 export async function extractSyllabus(file, { signal } = {}) {

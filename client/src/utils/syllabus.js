@@ -1,4 +1,5 @@
 import { fromDateKey, toDateKey } from './calendar.js'
+import { localTimeToIso, validTimeZone } from './availabilityApi.js'
 
 export const SYLLABUS_STORAGE_KEY = 'studycompass.preview.syllabus.v1'
 export const MAX_SYLLABUS_BYTES = 10 * 1024 * 1024
@@ -40,13 +41,14 @@ function isText(value, limit = 4000) {
 // Drafts may contain incomplete fields while a student edits. Only reviewed
 // records have to pass the required-field checks below.
 function hasDraftShape(draft) {
-  return Boolean(draft && isText(draft.id, 100) && draft.id && draft.isSample === true
+  return Boolean(draft && isText(draft.id, 100) && draft.id && typeof draft.isSample === 'boolean'
     && draft.source && !validateSyllabusFile(draft.source)
     && Number.isFinite(draft.source.lastModified)
     && draft.course && ['name', 'code', 'instructor', 'term', 'topics', 'notes'].every(key => isText(draft.course[key]))
     && Array.isArray(draft.deadlines) && draft.deadlines.length <= 100
     && draft.deadlines.every(item => item && isText(item.id, 100) && item.id
-      && ['title', 'kind', 'topic', 'date', 'time', 'notes'].every(key => isText(item[key])))
+      && ['title', 'kind', 'topic', 'date', 'time', 'notes'].every(key => isText(item[key]))
+      && (item.planningTime === undefined || isText(item.planningTime, 5)))
     && new Set(draft.deadlines.map(item => item.id)).size === draft.deadlines.length)
 }
 
@@ -65,6 +67,46 @@ export function validateSyllabusReview(draft) {
       errors[`${key}.time`] = 'Enter a valid time, or leave it blank if unspecified.'
   }
   return errors
+}
+
+export function validateSyllabusForSave(draft, timeZone) {
+  const errors = validateSyllabusReview(draft)
+  if (errors.form) return errors
+  if (!validTimeZone(timeZone)) return { form: 'Reload your account’s time zone before saving.' }
+  for (const [field, max] of [['code', 50], ['term', 50], ['instructor', 255]]) {
+    if (draft.course[field].trim().length > max) errors[`course.${field}`] = `Use ${max} characters or fewer.`
+  }
+  const seen = new Set()
+  for (const item of draft.deadlines) {
+    const key = `deadlines.${item.id}`
+    if (item.title.trim().length > 255) errors[`${key}.title`] = 'Use 255 characters or fewer.'
+    const field = item.time ? 'time' : 'planningTime'
+    const clock = item.time || item.planningTime || ''
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) {
+      errors[`${key}.${field}`] = 'Choose a due time or a planning cutoff before saving.'
+    } else if (!errors[`${key}.date`] && !errors[`${key}.time`]) {
+      try {
+        const due = localTimeToIso(item.date, clock, timeZone)
+        const duplicateKey = `${item.title.trim().toLowerCase()}|${due}`
+        if (seen.has(duplicateKey)) errors[`${key}.title`] = 'Remove this duplicate title and deadline before saving.'
+        seen.add(duplicateKey)
+      } catch (error) { errors[`${key}.${field}`] = error.message }
+    }
+  }
+  if (new TextEncoder().encode(JSON.stringify(draft)).length > 1000000) errors.form = 'The review is too large. Shorten its notes before saving.'
+  return errors
+}
+
+export function manualReviewPayload(draft) {
+  return {
+    id: draft.id, isSample: draft.isSample,
+    source: { name: draft.source.name, type: draft.source.type, size: draft.source.size, lastModified: draft.source.lastModified },
+    course: Object.fromEntries(['name', 'code', 'instructor', 'term', 'topics', 'notes'].map(key => [key, draft.course[key].trim()])),
+    deadlines: draft.deadlines.map(item => ({
+      id: item.id, title: item.title.trim(), kind: item.kind, topic: item.topic.trim(),
+      date: item.date, time: item.time, planningTime: item.time ? '' : item.planningTime || '', notes: item.notes.trim(),
+    })),
+  }
 }
 
 function validateState(state) {

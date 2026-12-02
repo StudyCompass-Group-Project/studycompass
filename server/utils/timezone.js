@@ -65,6 +65,19 @@ export function zonedToUtc(year, month, day, hour, minute, tz) {
   return new Date(guess - offsetMs(first, tz));
 }
 
+// Manual deadlines must never silently move across a missing/repeated clock time.
+export function zonedToUtcStrict(year, month, day, hour, minute, tz) {
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  const candidates = new Set();
+  for (const hours of [-36, -12, 0, 12, 36]) {
+    const candidate = wall - offsetMs(wall + hours * 3600000, tz);
+    const p = readParts(candidate, tz);
+    if (p.year === year && p.month === month && p.day === day && p.hour === hour && p.minute === minute) candidates.add(candidate);
+  }
+  if (candidates.size !== 1) throw new Error(`This clock time ${candidates.size ? 'occurs twice' : 'does not exist'} in ${tz}. Choose another deadline or planning cutoff.`);
+  return new Date([...candidates][0]);
+}
+
 export const WEEKDAY_NAMES = [
   "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 ];

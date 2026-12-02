@@ -8,7 +8,7 @@ import {
 } from '../../utils/calendar.js'
 import Icon from './Icon.jsx'
 
-export default function EventDetailsDialog({ event, onClose, isDemo }) {
+export default function EventDetailsDialog({ event, onClose, isDemo, timeZone }) {
   const dialogRef = useRef(null)
   useEffect(() => {
     const dialog = dialogRef.current
@@ -61,7 +61,7 @@ export default function EventDetailsDialog({ event, onClose, isDemo }) {
         <div>
           <dt>{event.type === 'deadline' ? 'Due time' : 'Time'}</dt>
           <dd>
-            {eventTimeLabel(event)} <small>(local time)</small>
+            {eventTimeLabel(event)} {event.start && <small>({timeZone || 'local time'})</small>}
           </dd>
         </div>
         {event.end && (
@@ -92,7 +92,7 @@ export default function EventDetailsDialog({ event, onClose, isDemo }) {
       {event.description && (
         <p className="sc-event-description">{event.description}</p>
       )}
-      {event.isSample && <p className="sc-muted">Reviewed preview data. Automatic syllabus extraction is not connected yet.</p>}
+      {event.isSample && <p className="sc-muted">Sample data saved after review. These details were not extracted from your file.</p>}
       {isDemo && !event.isSample && (
         <p className="sc-muted">
           This is sample data. Editing and saving will be connected in a later
