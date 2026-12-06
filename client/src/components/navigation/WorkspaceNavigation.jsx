@@ -3,6 +3,7 @@ import Icon from '../calendar/Icon.jsx'
 const pages = [
   ['calendar-dashboard', 'Calendar Dashboard', 'calendar'],
   ['courses', 'My Courses', 'book'],
+  ['study-plan', 'Study Plan', 'compass'],
   ['onboarding-study-availability', 'Study Availability', 'clock'],
   ['settings', 'Settings', 'settings'],
 ]

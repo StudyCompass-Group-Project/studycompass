@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   EVENT_TYPES,
   eventTimeLabel,
@@ -8,8 +8,9 @@ import {
 } from '../../utils/calendar.js'
 import Icon from './Icon.jsx'
 
-export default function EventDetailsDialog({ event, onClose, isDemo, timeZone }) {
+export default function EventDetailsDialog({ event, onClose, isDemo, timeZone, onComplete, busy }) {
   const dialogRef = useRef(null)
+  const [error, setError] = useState('')
   useEffect(() => {
     const dialog = dialogRef.current
     dialog.showModal()
@@ -68,7 +69,7 @@ export default function EventDetailsDialog({ event, onClose, isDemo, timeZone })
           <div>
             <dt>Duration</dt>
             <dd>
-              {timeToMinutes(event.end) - timeToMinutes(event.start)} minutes
+              {event.sessionStart ? Math.round((Date.parse(event.sessionEnd) - Date.parse(event.sessionStart)) / 60000) : timeToMinutes(event.end) - timeToMinutes(event.start)} minutes
             </dd>
           </div>
         )}
@@ -89,6 +90,8 @@ export default function EventDetailsDialog({ event, onClose, isDemo, timeZone })
           </dd>
         </div>
       </dl>
+      {event.sessionStart && <p className="sc-muted">Full session: {new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'long' }).format(new Date(event.sessionStart))} – {new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'long' }).format(new Date(event.sessionEnd))}</p>}
+      {error && <p role="alert" className="sy-error">{error}</p>}
       {event.description && (
         <p className="sc-event-description">{event.description}</p>
       )}
@@ -100,6 +103,9 @@ export default function EventDetailsDialog({ event, onClose, isDemo, timeZone })
         </p>
       )}
       <div className="sc-dialog-footer">
+        {event.sessionId && onComplete && <button type="button" className="sc-button sc-button-dark" disabled={busy} onClick={async () => {
+          setError(''); setError(await onComplete(event.sessionId, !event.completed) || '')
+        }}>{busy ? 'Saving…' : event.completed ? 'Mark unfinished' : 'Mark completed'}</button>}
         {event.availabilityBlockId && <a className="sc-button" href="#/onboarding-study-availability">Edit blocked hours</a>}
         <button
           type="button"

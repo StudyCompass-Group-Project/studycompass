@@ -6,7 +6,7 @@ export class ApiError extends Error {
   }
 }
 
-export function createApiClient(fetchRequest = (...args) => fetch(...args), timeoutMs = 15000) {
+export function createApiClient(fetchRequest = (...args) => fetch(...args), timeoutMs = 15000, { showServerErrors = false } = {}) {
   return async function request(path, { body, method = 'GET', signal } = {}) {
     const controller = new AbortController()
     const cancel = () => controller.abort()
@@ -24,7 +24,7 @@ export function createApiClient(fetchRequest = (...args) => fetch(...args), time
       })
       const data = await response.json().catch(() => null)
       if (!response.ok) {
-        const message = response.status >= 500
+        const message = response.status >= 500 && !showServerErrors
           ? 'The server could not complete the request. Check that the backend is running and try again.'
           : (typeof data?.error === 'string' ? data.error : 'The request could not be completed. Please try again.')
         throw new ApiError(message, response.status)

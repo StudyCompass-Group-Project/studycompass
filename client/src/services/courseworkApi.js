@@ -10,10 +10,11 @@ export function createCourseworkApi(fetchRequest, timeoutMs) {
     if (profile.timezone !== timeZone) throw new ApiError('The account time zone changed. Reload StudyCompass before saving.', 409)
   }
   async function readAll(options) {
-    const [courses, assignments, syllabi] = await Promise.all([
+    const [courses, assignments, syllabi, sessions] = await Promise.all([
       request('/courses', options), request('/assignments', options), request('/syllabi?include_parsed=true', options),
+      request('/study-sessions', options),
     ])
-    return { courses, assignments, syllabi }
+    return { courses, assignments, syllabi, sessions }
   }
   return {
     async load(userId, timeZone, options) {

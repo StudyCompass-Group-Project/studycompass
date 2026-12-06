@@ -21,10 +21,10 @@ function mock(responses) {
 }
 
 test('coursework loads owned courses, assignments and review metadata through existing routes', async () => {
-  const { api, calls } = mock([json(profile), json([]), json([]), json([])])
+  const { api, calls } = mock([json(profile), json([]), json([]), json([]), json([])])
   const data = await api.load(17, profile.timezone)
   assert.deepEqual(data.events, [])
-  assert.deepEqual(calls.map(call => call.path), ['/api/settings', '/api/courses', '/api/assignments', '/api/syllabi?include_parsed=true'])
+  assert.deepEqual(calls.map(call => call.path), ['/api/settings', '/api/courses', '/api/assignments', '/api/syllabi?include_parsed=true', '/api/study-sessions'])
   assert.ok(calls.every(call => call.credentials === 'include' && call.method === 'GET'))
 })
 

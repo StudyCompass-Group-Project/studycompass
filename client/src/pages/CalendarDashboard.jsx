@@ -19,6 +19,7 @@ import {
   shiftDate,
   toDateKey,
   fromDateKey,
+  timeToMinutes,
 } from '../utils/calendar.js'
 import { availabilityEvents, findStudyPlanConflicts } from '../utils/availability.js'
 import { localDateTime } from '../utils/availabilityApi.js'
@@ -38,6 +39,9 @@ export default function CalendarDashboard({
   reviewedCourses = [],
   initialDate,
   initialCourse = 'all',
+  planMessage = '',
+  onCompleteSession,
+  sessionBusy = false,
 }) {
   const [today] = useState(() => fromDateKey(localDateTime(new Date(), availabilityTimeZone).date))
   const [date, setDate] = useState(() => initialDate ? fromDateKey(initialDate) : today)
@@ -67,7 +71,9 @@ export default function CalendarDashboard({
     ...filterEvents(blockedEvents, query, 'all'),
   ]
   const visibleEvents = eventsInRange(matches, days[0], days.at(-1))
-  const planConflicts = findStudyPlanConflicts(events.filter(event => event.type === 'study'), availability)
+  const studyEvents = events.filter(event => event.type === 'study' && !event.completed)
+  const unusualClockTimes = studyEvents.some(event => timeToMinutes(event.end) <= timeToMinutes(event.start))
+  const planConflicts = findStudyPlanConflicts(studyEvents.filter(event => timeToMinutes(event.end) > timeToMinutes(event.start)), availability)
   const hasFilters = query.trim() !== '' || course !== 'all'
   const CalendarView = view === 'week' ? WeekCalendar : MonthCalendar
 
@@ -99,6 +105,9 @@ export default function CalendarDashboard({
           <SessionControls />
         </header>
         <main id="calendar-dashboard" className="sc-main" tabIndex={-1}>
+          <div className="sc-availability-notice"><div><strong>Plan your study time</strong><span>Preview sessions around your saved commitments and deadlines.</span></div><a className="sc-button sc-button-dark" href="#/study-plan">Open study planner</a></div>
+          {planMessage && <p className="sc-availability-notice" role="status">{planMessage}</p>}
+          {unusualClockTimes && <p className="sc-availability-notice">A saved session crosses a clock change. Open its details to see the exact start, end, and elapsed study time.</p>}
           {syllabusEnabled && reviewedCourses.length > 0 && <section className="sc-syllabus-summary" aria-labelledby="reviewed-courses-heading">
             <div className="sc-syllabus-summary-heading"><div><h2 id="reviewed-courses-heading">Reviewed syllabus information</h2>
               <p>Saved to your account · {reviewedCourses.length} reviewed {reviewedCourses.length === 1 ? 'syllabus' : 'syllabi'}.</p></div>
@@ -252,8 +261,10 @@ export default function CalendarDashboard({
       </div>
       {selectedEvent && (
         <EventDetailsDialog
-          event={selectedEvent}
+          event={events.find(event => event.id === selectedEvent.id) || selectedEvent}
           timeZone={availabilityTimeZone}
+          onComplete={onCompleteSession}
+          busy={sessionBusy}
           isDemo={isDemo}
           onClose={() => setSelectedEvent(null)}
         />

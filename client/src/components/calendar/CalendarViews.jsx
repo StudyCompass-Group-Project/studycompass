@@ -53,7 +53,7 @@ export function WeekCalendar({ date, today, events, onSelect }) {
       <div className="sc-week-calendar" style={{ '--sc-hours': hours.length }}>
         <div className="sc-week-header">
           <span className="sc-time-zone">
-            Local
+            Account
             <br />
             time
           </span>

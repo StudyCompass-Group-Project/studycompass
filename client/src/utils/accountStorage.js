@@ -9,7 +9,7 @@ export function createAccountStorage(userId, getStorage = () => window.sessionSt
   }
 }
 
-export const workspaceRoutes = ['onboarding-study-availability', 'calendar-dashboard', 'syllabus-upload', 'syllabus-review', 'courses', 'settings']
+export const workspaceRoutes = ['onboarding-study-availability', 'calendar-dashboard', 'syllabus-upload', 'syllabus-review', 'courses', 'study-plan', 'settings']
 
 export function initialWorkspaceRoute(requested, availability, syllabus) {
   if (workspaceRoutes.includes(requested)) return requested

@@ -6,6 +6,7 @@ import OnboardingSyllabusUpload from './pages/OnboardingSyllabusUpload.jsx'
 import SyllabusManualReview from './pages/SyllabusManualReview.jsx'
 import Courses from './pages/courses.jsx'
 import StudyCompassSettings from './pages/StudyCompassSettings.jsx'
+import StudyPlan from './pages/StudyPlan.jsx'
 import { readAvailability } from './utils/availability.js'
 import { emptySyllabusState, readSyllabusState, writeSyllabusState } from './utils/syllabus.js'
 import { authApi } from './services/authApi.js'
@@ -15,6 +16,7 @@ import SessionControls from './components/auth/SessionControls.jsx'
 import useAvailability from './hooks/useAvailability.js'
 import useCoursework from './hooks/useCoursework.js'
 import { courseLabel } from './utils/coursework.js'
+import { localDateTime } from './utils/availabilityApi.js'
 import './components/auth/SessionControls.css'
 
 const routeFromHash = () => window.location.hash.replace(/^#\//, '')
@@ -101,6 +103,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   const draft = (alreadyApplied(syllabus.draft) ? null : syllabus.draft) || coursework.pending[0] || null
   const entryRoute = initialWorkspaceRoute('', availability, { draft, courses: coursework.courses })
   const [selectedCourse, setSelectedCourse] = useState('all')
+  const [calendarStart, setCalendarStart] = useState(null)
   const [requestedRoute, setRoute] = useState(() => workspaceRoutes.includes(routeFromHash()) ? routeFromHash() : null)
   const route = requestedRoute ?? entryRoute
 
@@ -177,7 +180,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   </SessionContext.Provider>
 
   function renderPage() {
-    if (!availability.loaded) return <main className="sc-session-status"><div>
+    if (!availability.loaded || (route === 'study-plan' && availability.error)) return <main className="sc-session-status"><div>
       <SessionControls />
       <h1>Study availability</h1>
       {availability.loading ? <p role="status">Loading your saved availability…</p> : <>
@@ -187,15 +190,23 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
     </div></main>
     if (route === 'courses') return <Courses courses={coursework.courses} events={coursework.events}
       loading={coursework.loading} error={coursework.error} onReload={coursework.reload}
-      timeZone={availability.timeZone} onViewCourse={course => { setSelectedCourse(courseLabel(course)); window.location.hash = '/calendar-dashboard' }} />
+      timeZone={availability.timeZone} onViewCourse={course => { setSelectedCourse(courseLabel(course)); setCalendarStart(null); window.location.hash = '/calendar-dashboard' }} />
     if (route === 'settings') return <StudyCompassSettings />
+    if (route === 'study-plan') return <StudyPlan data={coursework} timeZone={availability.timeZone}
+      busy={logoutPending || availability.pending || availability.loading || Boolean(availability.error)}
+      onSaved={start => { setSelectedCourse('all'); setCalendarStart(start ? localDateTime(start, availability.timeZone).date : null); window.location.hash = '/calendar-dashboard' }} />
     if (route === 'calendar-dashboard') {
+      const events = [...coursework.events, ...coursework.studyEvents]
+      const today = localDateTime(new Date(), availability.timeZone).date
       return (
         <CalendarDashboard
-          events={coursework.events}
+          events={events}
           reviewedCourses={coursework.records}
-          initialDate={coursework.events.filter(event => !event.completed && (selectedCourse === 'all' || event.course === selectedCourse)).map(event => event.date).sort()[0]}
+          initialDate={calendarStart || events.filter(event => !event.completed && event.date >= today && (selectedCourse === 'all' || event.course === selectedCourse)).map(event => event.date).sort()[0]}
           initialCourse={selectedCourse}
+          planMessage={coursework.message}
+          onCompleteSession={coursework.completeSession}
+          sessionBusy={coursework.pendingSave || coursework.needsReload || coursework.loading || availability.pending || logoutPending}
           syllabusEnabled
           availability={availability.blocks}
           error={availability.error || coursework.error}

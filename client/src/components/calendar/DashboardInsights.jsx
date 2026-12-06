@@ -35,14 +35,14 @@ export default function DashboardInsights({
     (event) => event.type === 'study',
   )
   const plannedMinutes = sessions.reduce(
-    (sum, event) => sum + timeToMinutes(event.end) - timeToMinutes(event.start),
+    (sum, event) => sum + (event.durationMinutes ?? timeToMinutes(event.end) - timeToMinutes(event.start)),
     0,
   )
   const completedMinutes = sessions
     .filter((event) => event.completed)
     .reduce(
       (sum, event) =>
-        sum + timeToMinutes(event.end) - timeToMinutes(event.start),
+        sum + (event.durationMinutes ?? timeToMinutes(event.end) - timeToMinutes(event.start)),
       0,
     )
   const progress = plannedMinutes
@@ -59,7 +59,7 @@ export default function DashboardInsights({
         <InsightHeading
           eyebrow="Course planning"
           title="Sync New Syllabus"
-          detail={syllabusEnabled ? 'Preview' : 'Coming soon'}
+          detail={syllabusEnabled ? 'Manual review' : 'Coming soon'}
         />
         <div className="sc-upload-placeholder">
           <Icon name="upload" size={26} />
@@ -93,7 +93,7 @@ export default function DashboardInsights({
           aria-label="Completed study time in the selected week"
         />
         <div className="sc-focus-summary">
-          <span>{sessions.length} study sessions</span>
+          <span>{new Set(sessions.map(event => event.sessionId || event.id)).size} study sessions</span>
           <strong>
             {((plannedMinutes - completedMinutes) / 60).toFixed(1)} hrs
             remaining

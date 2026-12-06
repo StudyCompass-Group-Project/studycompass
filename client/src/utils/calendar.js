@@ -113,7 +113,7 @@ export function layoutTimedEvents(events) {
   let groupEnd = -1
   for (const event of sortEvents(events)) {
     const start = timeToMinutes(event.start)
-    const end = Math.max(timeToMinutes(event.end), start + 45)
+    const end = Math.max(timeToMinutes(event.layoutEnd || event.end), start + 45)
     if (start >= groupEnd && group.length) {
       groups.push(group)
       group = []
@@ -146,7 +146,7 @@ export function getTimeBounds(events) {
       20,
       ...timed.map((event) =>
         Math.ceil(
-          Math.max(timeToMinutes(event.end), timeToMinutes(event.start) + 45) /
+          Math.max(timeToMinutes(event.layoutEnd || event.end), timeToMinutes(event.start) + 45) /
             60,
         ),
       ),

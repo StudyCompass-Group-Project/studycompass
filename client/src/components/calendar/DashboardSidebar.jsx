@@ -33,6 +33,7 @@ export default function DashboardSidebar({ availabilityEnabled = false, syllabus
           <Icon name="book" />
           My Courses
         </a>
+        <a href="#/study-plan"><Icon name="compass" />Study Plan</a>
         {availabilityEnabled ? <a href="#/onboarding-study-availability">
           <Icon name="clock" /> Study Availability
         </a> : <button
@@ -48,7 +49,7 @@ export default function DashboardSidebar({ availabilityEnabled = false, syllabus
           Settings
         </a>
       </nav>
-      <p className="sc-nav-note">Your availability, approved courses, and deadlines are saved to your account. Study-plan generation is the next release step.</p>
+      <p className="sc-nav-note">Your availability, approved coursework, and study sessions are saved to your account. Review a plan before saving it to your calendar.</p>
       <div className="sc-profile">
         <span className="sc-avatar">
           <Icon name="book" />

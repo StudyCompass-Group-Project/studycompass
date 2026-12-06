@@ -4,7 +4,7 @@
 // All intervals are { start, end } in epoch milliseconds.
 
 import {
-  zonedToUtc,
+  zonedToUtcStrict,
   localParts,
   addDays,
   parseHHMM,
@@ -37,19 +37,22 @@ export function parseRecurrence(rule, startWeekday) {
   }
   const parts = {};
   for (const piece of String(rule).replace(/^RRULE:/i, "").split(";")) {
-    const [k, v] = piece.split("=");
-    if (k && v) parts[k.trim().toUpperCase()] = v.trim().toUpperCase();
+    const pair = piece.split('=');
+    const k = pair[0]?.trim().toUpperCase(), v = pair[1]?.trim().toUpperCase();
+    if (pair.length !== 2 || !k || !v || parts[k]) return { supported: false, days: new Set(), ignored: [] };
+    parts[k] = v;
   }
   const ignored = Object.keys(parts).filter((k) => k !== "FREQ" && k !== "BYDAY");
 
-  if (parts.FREQ === "DAILY") {
+  if (parts.FREQ === "DAILY" && !parts.BYDAY) {
     return { supported: true, days: new Set([0, 1, 2, 3, 4, 5, 6]), ignored };
   }
   if (parts.FREQ === "WEEKLY") {
     const days = new Set();
-    for (const code of (parts.BYDAY ?? "").split(",")) {
-      const i = DAY_CODES.indexOf(code.trim().slice(-2)); // "MO", or "1MO"
-      if (i !== -1) days.add(i);
+    for (const code of parts.BYDAY ? parts.BYDAY.split(',') : []) {
+      const i = DAY_CODES.indexOf(code.trim());
+      if (i === -1 || days.has(i)) return { supported: false, days: new Set(), ignored };
+      days.add(i);
     }
     if (days.size === 0) days.add(startWeekday);
     return { supported: true, days, ignored };
@@ -108,10 +111,10 @@ export function buildBusyIntervals({ blocks, classSchedules, sessions, rangeStar
       if (Date.UTC(d.year, d.month - 1, d.day) < firstDay) continue; // before it began
       if (!rule.days.has(d.weekday)) continue;
       const endDay = addDays(d.year, d.month, d.day, endDayOffset);
-      const s = zonedToUtc(d.year, d.month, d.day, base.hour, base.minute, tz).getTime() + base.second * 1000;
+      const s = zonedToUtcStrict(d.year, d.month, d.day, base.hour, base.minute, tz).getTime() + base.second * 1000;
       // Repeat local start/end times, not the UTC duration of the first shift.
       // An overnight shift can be one hour shorter/longer when clocks change.
-      const e = zonedToUtc(endDay.year, endDay.month, endDay.day, baseEnd.hour, baseEnd.minute, tz).getTime() + baseEnd.second * 1000;
+      const e = zonedToUtcStrict(endDay.year, endDay.month, endDay.day, baseEnd.hour, baseEnd.minute, tz).getTime() + baseEnd.second * 1000;
       push(s, e);
     }
   }
@@ -122,8 +125,8 @@ export function buildBusyIntervals({ blocks, classSchedules, sessions, rangeStar
     for (const d of dates) {
       if (WEEKDAY_NAMES[d.weekday] !== c.day_of_week) continue;
       push(
-        zonedToUtc(d.year, d.month, d.day, st.hour, st.minute, tz).getTime(),
-        zonedToUtc(d.year, d.month, d.day, et.hour, et.minute, tz).getTime()
+        zonedToUtcStrict(d.year, d.month, d.day, st.hour, st.minute, tz).getTime(),
+        zonedToUtcStrict(d.year, d.month, d.day, et.hour, et.minute, tz).getTime()
       );
     }
   }
@@ -157,8 +160,8 @@ export function computeFreeSlots({ now, days, tz, dayStart, dayEnd, busy, minMin
   const slots = [];
 
   for (const d of localDates(now, new Date(horizonEnd), tz, 0)) {
-    const ws = zonedToUtc(d.year, d.month, d.day, ds.hour, ds.minute, tz).getTime();
-    const we = zonedToUtc(d.year, d.month, d.day, de.hour, de.minute, tz).getTime();
+    const ws = zonedToUtcStrict(d.year, d.month, d.day, ds.hour, ds.minute, tz).getTime();
+    const we = zonedToUtcStrict(d.year, d.month, d.day, de.hour, de.minute, tz).getTime();
     const window = { start: Math.max(ws, earliest), end: Math.min(we, horizonEnd) };
     if (window.end - window.start < minMinutes * MIN) continue;
     for (const piece of subtract(window, busy)) {

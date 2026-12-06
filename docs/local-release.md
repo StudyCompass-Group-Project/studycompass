@@ -3,10 +3,11 @@
 Branch: `release/local-v0.1.0`.
 
 This checkpoint combines the team's server and onboarding work. Authentication,
-study availability, approved syllabus reviews, courses, and assignment deadlines
-now use the existing backend and Neon database. The calendar and course cards
-read saved records. Study-plan generation and settings controls still need
-integration. This is not yet the complete working release.
+study availability, approved syllabus reviews, courses, assignment deadlines, and
+study sessions now use the existing backend and Neon database. The calendar and
+course cards read saved records. The study planner previews sessions, saves the
+approved proposal, and supports session completion. Assignment management and
+settings still need further integration. This is not yet the complete release.
 
 ## Run locally
 
@@ -25,7 +26,7 @@ working environment file or run `schema.sql` against the existing database.
 
 Use the working Node 24 installation. Run each process in a separate terminal,
 starting from the repository root. Restart the backend as well as the frontend
-after pulling this checkpoint: the backend now accepts manual syllabus reviews.
+after pulling this checkpoint: the backend now supports applying a reviewed plan.
 
 ```sh
 cd server
@@ -129,10 +130,60 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
   Earlier non-manual coursework also displays from these real endpoints.
 - My Courses shows saved courses and real deadline counts. Search, work-status
   filters, course details, and **View on calendar** work with these records.
-  Assignment editing/completion controls and plan generation are later milestones.
+  Study-time estimates are editable in Study Plan. Other assignment editing and
+  assignment-completion controls are later milestones.
 - Earlier approved tab-local previews are kept under **Earlier local preview**
   on the upload page. Choose **Review & save**, review the fields and cutoffs, and
   approve to save one to the account. They are not silently migrated or deleted.
+
+## Saved study plans
+
+- Open **Study Plan** from the calendar or navigation. Review each unfinished
+  assignment's total study-time estimate and save any changes. A blank estimate
+  explicitly uses 2 hours; zero means no study time is required. Estimate edits
+  use the existing `PATCH /api/assignments/:id` route and survive refresh.
+- Choose 1–28 days ahead, daily start/end hours in the account time zone, and a
+  maximum session length of 30–240 minutes. Sessions are at least 30 minutes.
+  Only unfinished assignments due in this horizon are considered, earliest first,
+  up to 50. The preview reports any omitted assignments and unscheduled time.
+  Work shorter than the minimum session length may remain unscheduled.
+- The frontend calls the team's `POST /api/study-plan/generate` with
+  `dry_run: true`. It reuses their Gemini text-planning service and the existing
+  server free-slot and validation logic. Visual syllabus extraction stays outside
+  this flow. The existing `GEMINI_API_KEY`, `GEMINI_MODEL`, and optional fallback
+  configuration are used; no client-side key or environment-file change is needed.
+- Planning avoids blocked time, class meetings, and kept study sessions. Completed
+  work and future/in-progress saved sessions count toward an estimate. Past sessions
+  that were never marked complete do not count as work done. Unsupported recurrence
+  and ambiguous/missing clock times stop planning instead of silently freeing time.
+- Default mode keeps the existing plan and schedules remaining work. Optional
+  replacement affects only upcoming, unfinished, automatically generated sessions
+  for the assignments considered in this window. Manual, completed, in-progress,
+  and other-assignment sessions are kept. The preview lists every affected session.
+- The preview shows proposed times, coverage by assignment, remaining work, and
+  rejected suggestions. Partial plans are explicitly labeled. Nothing is saved
+  until the user confirms the proposal and any replacements.
+- The additive `POST /api/study-plan/apply` accepts the server-signed preview.
+  It never calls Gemini again. Previews belong to one account, expire in 15 minutes,
+  and use the existing server JWT secret for signing with a separate token format.
+  A changed assignment, availability entry, class, time zone, or session invalidates
+  the preview. Elapsed sessions also require a fresh preview.
+- Saving re-reads and locks the account's planning records in one transaction,
+  validates the exact sessions again, deletes only the listed replacements, and
+  inserts the new sessions. Failures roll back replacements and inserts together.
+  A replayed preview is rejected after the first save changes the snapshot. An
+  uncertain response requires reloading saved sessions, never automatic POST retry.
+- `GET /api/study-sessions` supplies real sessions to the calendar and weekly focus
+  totals. Sessions spanning midnight are displayed in daily segments with one saved
+  identity; elapsed hours remain correct through clock changes. Select a session
+  to mark it completed/unfinished using the existing PATCH route.
+- Generating can be cancelled. Cancellation only dismisses a read-only preview;
+  an already-started provider call may still count against the server's AI quota.
+  Missing AI configuration, quota limits, network failures, or no usable free time
+  show feedback without changing saved sessions.
+- The original direct-generation API remains available for existing callers. The
+  release UI always uses preview followed by explicit approval. No migration or
+  additional dependency is included.
 
 ## Routes
 
@@ -142,8 +193,9 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
 | `#/onboarding-study-availability` | Load, add, edit, and remove account-backed blocked time |
 | `#/syllabus-upload` | Select a file, start manual/sample review, or resume a pending review |
 | `#/syllabus-review` | Edit course details and deadlines, then explicitly approve to the account |
-| `#/calendar-dashboard` | Saved account availability and assignment deadlines |
+| `#/calendar-dashboard` | Saved availability, deadlines, and study sessions; session completion |
 | `#/courses` | Real course cards, deadline counts, search, filters, and calendar navigation |
+| `#/study-plan` | Save study-time estimates, preview a plan, inspect coverage/replacements, and approve |
 | `#/settings` | Real signed-in identity; preference controls remain unsaved previews |
 
 Entry routing uses saved availability, pending/local drafts, and saved courses.
@@ -194,11 +246,40 @@ time. Cross-account and other-browser checks are still useful release checks.
    an interrupted response, recover the existing course instead of creating another.
 9. Open `http://localhost:5173/api/onboarding/status` in the same browser. After
    approval, expect at least one applied syllabus and syllabus.done=true. The plan
-   step remains incomplete until planning is connected and a plan is saved.
+   step remains incomplete until at least one study session is saved.
 
 These checks save real records in Neon. This checkpoint adds no database reset or
 automatic migration. Review editing is available before approval; editing or
 deleting saved coursework through the UI is not part of this checkpoint.
+
+The user confirmed approved syllabus, course, and deadline persistence after
+refresh and signing out/in before this planning milestone began.
+
+### Planning checkpoint
+
+1. Pull the release branch and restart both processes. Keep the existing .env.
+2. Use at least one unfinished assignment due within the next 14 days. Open
+   **Study Plan**, set its total estimate to 2 hours, save, and refresh to verify it.
+3. Choose a daily window with room around your blocked hours. Leave replacement
+   off for the first test. Click **Generate plan preview** and wait for Gemini.
+4. Check the session dates, account zone, assignment deadlines/cutoffs, and blocked
+   hours. Review unscheduled work if the proposal is partial. Before approval,
+   the saved calendar should still contain only the previous sessions.
+5. Confirm and choose **Save this plan & open calendar**. Verify the sessions, refresh,
+   then sign out/in. They should remain. Select one and mark it complete; refresh
+   and check its status and weekly focus total.
+6. Generate another preview with replacement on. Confirm the list of sessions
+   being replaced. Completed and manual sessions must be retained. Discarding or
+   cancelling a preview must leave the saved calendar unchanged.
+7. Generate a preview, change blocked time in another tab, then attempt to save
+   the old preview. Expect a stale-preview error and no plan replacement. Reload
+   saved coursework and generate a fresh preview.
+8. Check a second account: it must not display the first account's sessions.
+   In the first account, `/api/onboarding/status` should report plan.done=true
+   after sessions are saved.
+9. If Gemini is unavailable, check the displayed error and server terminal. Saved
+   sessions must stay intact. Neither a provider error nor a cancellation should
+   claim that a new plan was saved.
 
 ## Verification
 
@@ -216,25 +297,29 @@ From `server`:
 npm test
 ```
 
-All 80 frontend tests pass in UTC and America/Los_Angeles. The 10 backend tests
-cover availability, daylight-saving recurrence, manual review validation, account
-ownership, approval retries, transaction rollback, and compatibility with the
-existing extracted-syllabus apply contract. Service tests use controlled responses,
-and route tests stub the database; no live Neon writes are performed.
+All 91 frontend tests pass in UTC and America/Los_Angeles. The 18 backend tests
+cover availability, daylight-saving recurrence, syllabus approval, planner constraints,
+coverage, ownership, preview signatures/expiry, unchanged previews, replay rejection,
+and transactional rollback. Service tests use controlled responses and route tests
+stub the database and Gemini. No live Neon writes or live provider calls were made.
+The tests check lock-query construction, not concurrency against a real PostgreSQL
+instance; the live laptop checks above remain necessary.
 The production build passes. Lint has one pre-existing set-state-in-effect
 warning in SyllabusSource.jsx and no new warnings.
 
 The user verified sign-in, refresh persistence, and sign-out in their browser.
 Health, registration, /me, and onboarding status also succeeded against their
 local backend and Neon. The user also confirmed availability time-zone setup,
-editing, deleting, and refreshing. The new syllabus/coursework flow still needs
-the laptop checks above. Automated browser interaction was previously blocked by
-an automatic approval review usage limit; no visual QA of this checkpoint is claimed.
+editing, deleting, and refreshing, plus saved syllabus/course/deadline persistence
+after refresh and sign-out/in. The new planner still needs the laptop checks above.
+Automated browser interaction was previously blocked by an automatic approval review
+usage limit; no visual QA of this checkpoint is claimed.
 
 ## Next milestone
 
-Connect study-plan generation and saved study sessions to the existing planner
-routes, then finish assignment controls and settings integration.
+After the planner passes live checks, finish assignment controls, session editing,
+and settings integration. Project-step/dependency features and external calendar
+sync still need to be audited against the release scope and the existing routes.
 Visual extraction remains outside the current release scope. Reconcile the
 checked-in schema with the working database separately before documenting a
 fresh database installation.

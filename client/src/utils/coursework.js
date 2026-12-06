@@ -1,10 +1,11 @@
 import { localDateTime } from './availabilityApi.js'
 import { validateSyllabusReview } from './syllabus.js'
+import { sessionsToEvents } from './studyPlan.js'
 
 export const courseLabel = course => [course.code, course.name, course.semester].filter(Boolean).join(' · ')
 const validId = value => Number.isSafeInteger(value) && value > 0
 
-export function courseworkFromApi({ courses, assignments, syllabi }, timeZone) {
+export function courseworkFromApi({ courses, assignments, syllabi, sessions = [] }, timeZone) {
   if (![courses, assignments, syllabi].every(Array.isArray)) throw new Error('The server returned invalid coursework. Reload before continuing.')
   const courseById = new Map()
   for (const course of courses) {
@@ -61,5 +62,6 @@ export function courseworkFromApi({ courses, assignments, syllabi }, timeZone) {
         info?.deadline.planningTime && `Planning cutoff: ${local.date} ${local.time} (${timeZone}); syllabus due time not specified.`].filter(Boolean).join('\n'),
     }
   })
-  return { courses: courses.map(course => ({ ...course, isSample: records.some(record => record.courseId === course.id && record.isSample) })), assignments, records, events, pending, syllabi }
+  return { courses: courses.map(course => ({ ...course, isSample: records.some(record => record.courseId === course.id && record.isSample) })), assignments, records, events, pending, syllabi,
+    sessions, studyEvents: sessionsToEvents(sessions, courses, timeZone) }
 }

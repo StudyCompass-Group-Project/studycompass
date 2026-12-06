@@ -1,0 +1,27 @@
+.sp-page { font-size: 1rem; }
+.sp-navigation { max-width: 1240px; margin: auto; padding: 1rem 2rem 0; }
+.sp-navigation nav { display: flex; flex-direction: row; flex-wrap: wrap; gap: .5rem; }
+.sp-page-actions { margin-bottom: 1.5rem; }
+.sp-section { display: grid; gap: 1rem; margin-bottom: 1.5rem; }
+.sp-section h2 { font-size: 1.25rem; }
+.sp-section .sy-muted { font-size: .875rem; line-height: 1.6; }
+.sp-table-scroll { overflow-x: auto; }
+.sp-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .875rem; }
+.sp-table caption { text-align: left; font-size: 1rem; font-weight: 600; margin-bottom: .75rem; }
+.sp-table th, .sp-table td { padding: .8rem; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }
+.sp-table th { color: #4b5563; font-weight: 600; }
+.sp-secondary { display: block; color: #4b5563; margin-top: .25rem; }
+.sp-table input { width: 8.5rem; }
+.sp-table input, .sp-options input { border: 1px solid #9ca3af; border-radius: .5rem; background: white; padding: .65rem; color: #111827; font: inherit; }
+.sp-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.sp-options label { display: grid; gap: .5rem; font-size: .875rem; }
+.sp-options input { min-width: 0; width: 100%; }
+.sp-session-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.sp-session-list li { display: grid; gap: .4rem; border: 1px solid #e5e7eb; border-left: 3px solid #111827; border-radius: .5rem; padding: 1rem; }
+.sp-session-list span { font-size: .875rem; color: #4b5563; }
+.sp-replacements { padding: 1rem; border: 1px solid #9ca3af; border-radius: .5rem; }
+.sp-replacements summary { cursor: pointer; font-weight: 600; }
+.sp-replacements ul { padding-left: 1.25rem; margin-top: .75rem; }
+.sp-replacements li { margin-top: .5rem; font-size: .875rem; }
+@media (max-width: 800px) { .sp-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-navigation { padding-inline: 1rem; } }
+@media (max-width: 450px) { .sp-options { grid-template-columns: 1fr; } }
