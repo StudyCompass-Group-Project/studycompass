@@ -22,7 +22,7 @@ function mock(responses) {
 test('availability loads only from the authenticated account and reads the saved time zone', async () => {
   const { api, calls } = mock([json(user), json([row])])
   const data = await api.load(17)
-  assert.deepEqual(data, { blocks: [block], timeZone: user.timezone })
+  assert.deepEqual(data, { blocks: [{ ...block, bufferBefore: 0, bufferAfter: 0 }], timeZone: user.timezone })
   assert.deepEqual(calls.map(call => call.path), ['/api/settings', '/api/availability'])
   assert.ok(calls.every(call => call.credentials === 'include' && call.method === 'GET'))
 })

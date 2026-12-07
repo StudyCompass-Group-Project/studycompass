@@ -95,7 +95,9 @@ CREATE TABLE availability_blocks (
     start_time TIMESTAMP WITH TIME ZONE NOT NULL,
     end_time TIMESTAMP WITH TIME ZONE NOT NULL,
     is_recurring BOOLEAN DEFAULT FALSE,
-    recurrence_rule VARCHAR(255) -- Optional RRULE for repeating blocks
+    recurrence_rule VARCHAR(255), -- Optional RRULE for repeating blocks
+    buffer_before_minutes INTEGER NOT NULL DEFAULT 0 CHECK (buffer_before_minutes IN (0, 15, 30, 60)),
+    buffer_after_minutes INTEGER NOT NULL DEFAULT 0 CHECK (buffer_after_minutes IN (0, 15, 30, 60))
 );
 
 -- 9. Study Sessions Table (Generated study blocks and calendar events)

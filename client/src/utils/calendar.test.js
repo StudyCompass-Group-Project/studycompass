@@ -135,3 +135,12 @@ test('search and course filters intersect without changing the source', () => {
   )
   assert.equal(events[0].id, 'b')
 })
+
+test('a short transition buffer shades only its selected time and shares a lane with the adjacent commitment', () => {
+  const layout = layoutTimedEvents([
+    { id: 'buffer', date: '2026-12-11', start: '08:45', end: '09:00', type: 'buffer' },
+    { id: 'job', date: '2026-12-11', start: '09:00', end: '12:00', type: 'commitment' },
+  ])
+  assert.equal(layout[0].end, 9 * 60)
+  assert.ok(layout.every(item => item.lane === 0 && item.laneCount === 1))
+})

@@ -22,7 +22,11 @@ test('plan routes preview without writing, apply exact sessions, reject stale/re
       if (q.startsWith('SELECT u.id')) { assert.match(q, /WHERE u.id = \$1/); return rows([{ id: 17, timezone: db.timezone }]); }
       if (q.startsWith('SELECT c.id')) { assert.match(q, /WHERE c.user_id = \$1/); return rows(db.courses); }
       if (q.startsWith('SELECT a.id')) { assert.match(q, /WHERE c.user_id = \$1/); return rows(db.assignments); }
-      if (q.startsWith('SELECT b.id')) { assert.match(q, /WHERE b.user_id = \$1/); return rows(db.blocks); }
+      if (q.startsWith('SELECT b.id')) {
+        assert.match(q, /WHERE b.user_id = \$1/);
+        assert.match(q, /b.buffer_before_minutes, b.buffer_after_minutes/);
+        return rows(db.blocks);
+      }
       if (q.startsWith('SELECT cs.id')) { assert.match(q, /WHERE c.user_id = \$1/); return rows(db.classes); }
       if (q.startsWith('SELECT ss.id')) { assert.match(q, /WHERE ss.user_id = \$1/); return rows(db.sessions); }
     }
@@ -96,6 +100,18 @@ test('plan routes preview without writing, apply exact sessions, reject stale/re
     assert.ok(database.sessions.some(s => s.id === 2)); assert.equal(database.sessions.length, 3);
     for (const alias of ['u', 'c', 'a', 'b', 'cs', 'ss']) assert.ok(queries.some(q => q.endsWith('FOR UPDATE OF ' + alias)));
     assert.equal((await call('/apply', apply)).status, 409); assert.equal(database.sessions.length, 3);
+
+    const beforeBuffer = await preview(), unchangedPlan = structuredClone(database.sessions);
+    database.blocks[0].buffer_before_minutes = 30;
+    const oldPreview = await call('/apply', { confirmed: true, preview_token: beforeBuffer.preview_token });
+    assert.equal(oldPreview.status, 409);
+    assert.deepEqual(database.sessions, unchangedPlan, 'a buffer-only edit invalidates the preview without changing saved sessions');
+    const buffered = await call('/generate', options);
+    assert.equal(buffered.status, 200);
+    assert.equal(buffered.data.sessions.length, 1, 'AI session touching a new buffer is rejected by the server');
+    assert.equal(buffered.data.sessions[0].title, 'Second session');
+    assert.deepEqual(database.sessions, unchangedPlan);
+    database.blocks[0].buffer_before_minutes = 0;
 
     const stale = await preview(); database.blocks[0].end_time = '2026-12-07T18:30:00.000Z';
     assert.equal((await call('/apply', { confirmed: true, preview_token: stale.preview_token })).status, 409);

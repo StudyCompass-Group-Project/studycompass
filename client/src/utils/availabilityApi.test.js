@@ -11,8 +11,8 @@ const row = { id: 42, ...availabilityToApi(block, zone) }
 test('weekly multi-day blocks round-trip using the existing API fields and stable database ID', () => {
   assert.deepEqual(row, { id: 42, name: 'Evening shift', category: 'Work/job',
     start_time: '2026-12-01T01:00:00.000Z', end_time: '2026-12-01T05:00:00.000Z',
-    is_recurring: true, recurrence_rule: 'FREQ=WEEKLY;BYDAY=MO,WE,FR' })
-  assert.deepEqual(availabilityFromApi(row, zone), { ...block, days: [0, 2, 4] })
+    is_recurring: true, recurrence_rule: 'FREQ=WEEKLY;BYDAY=MO,WE,FR', buffer_before_minutes: 0, buffer_after_minutes: 0 })
+  assert.deepEqual(availabilityFromApi(row, zone), { ...block, days: [0, 2, 4], bufferBefore: 0, bufferAfter: 0 })
   assert.deepEqual(availabilityEvents([availabilityFromApi(row, zone)], '2026-11-23', '2026-11-29'), [])
   assert.equal(availabilityEvents([availabilityFromApi(row, zone)], '2026-11-30', '2026-12-06').length, 3)
 })
@@ -68,4 +68,24 @@ test('DST gaps and repeated clock times cannot silently shift a saved commitment
   assert.equal(localTimeToIso('2027-03-14', '03:00', zone), '2027-03-14T10:00:00.000Z')
   const spring = availabilityToApi({ ...block, recurring: false, date: '2027-03-13', start: '23:00', end: '03:00' }, zone)
   assert.equal((Date.parse(spring.end_time) - Date.parse(spring.start_time)) / 3600000, 3)
+})
+
+test('buffers persist independently without changing commitment times or legacy zero defaults', () => {
+  const data = availabilityToApi({ ...block, bufferBefore: 30, bufferAfter: 0 }, zone)
+  assert.equal(data.buffer_before_minutes, 30)
+  assert.equal(data.buffer_after_minutes, 0)
+  assert.equal(data.start_time, row.start_time)
+  assert.equal(data.end_time, row.end_time)
+  const loaded = availabilityFromApi({ id: 42, ...data }, zone)
+  assert.equal(loaded.bufferBefore, 30)
+  assert.equal(loaded.bufferAfter, 0)
+  const legacy = { ...row }
+  delete legacy.buffer_before_minutes
+  delete legacy.buffer_after_minutes
+  assert.equal(availabilityFromApi(legacy, zone).bufferBefore, 0)
+  assert.equal(availabilityFromApi(legacy, zone).bufferAfter, 0)
+  for (const invalid of [-15, 16, 90, 1.5, null, '15']) {
+    assert.throws(() => availabilityToApi({ ...block, bufferBefore: invalid }, zone), /0, 15, 30, or 60/)
+    assert.throws(() => availabilityFromApi({ ...row, buffer_after_minutes: invalid }, zone), /could not be loaded/)
+  }
 })

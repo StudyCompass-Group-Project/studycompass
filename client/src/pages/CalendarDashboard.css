@@ -522,6 +522,15 @@
   border-style: dashed;
   border-color: #aaa;
 }
+.sc-event-buffer {
+  background: #fafafa;
+  color: #52525b;
+  border: 1px dotted #a1a1aa;
+}
+.sc-event-buffer:not(.sc-event-compact) { padding: 1px 3px; gap: 0; }
+.sc-event-buffer:not(.sc-event-compact) strong { font-size: 9px; line-height: 1; white-space: nowrap; text-overflow: ellipsis; }
+.sc-event-buffer:not(.sc-event-compact) .sc-event-time,
+.sc-event-buffer:not(.sc-event-compact) .sc-event-meta { display: none; }
 .sc-event-deadline {
   background: #e3e3e5;
   color: #111;
@@ -572,6 +581,10 @@
 }
 .sc-legend-commitment {
   border: 1px dashed #777;
+}
+.sc-legend-buffer {
+  background: #fafafa;
+  border: 1px dotted #a1a1aa;
 }
 .sc-legend small {
   margin-left: auto;

@@ -5,6 +5,7 @@ export const EVENT_TYPES = {
   deadline: 'Deadline',
   class: 'Class',
   commitment: 'Commitment',
+  buffer: 'Transition buffer',
 }
 
 // Construct local dates: new Date('YYYY-MM-DD') uses UTC and can show yesterday.
@@ -106,14 +107,15 @@ export function filterEvents(events, query, course) {
 }
 
 // Side-by-side lanes preserve overlapping sessions. A minimum visual duration
-// also prevents short cards covering each other. Touching endpoints may share a lane.
+// also prevents short cards covering each other. Buffers shade their exact range
+// instead of borrowing space from the adjacent commitment.
 export function layoutTimedEvents(events) {
   const groups = []
   let group = []
   let groupEnd = -1
   for (const event of sortEvents(events)) {
     const start = timeToMinutes(event.start)
-    const end = Math.max(timeToMinutes(event.layoutEnd || event.end), start + 45)
+    const end = Math.max(timeToMinutes(event.layoutEnd || event.end), start + (event.type === 'buffer' ? 0 : 45))
     if (start >= groupEnd && group.length) {
       groups.push(group)
       group = []
@@ -146,7 +148,7 @@ export function getTimeBounds(events) {
       20,
       ...timed.map((event) =>
         Math.ceil(
-          Math.max(timeToMinutes(event.layoutEnd || event.end), timeToMinutes(event.start) + 45) /
+          Math.max(timeToMinutes(event.layoutEnd || event.end), timeToMinutes(event.start) + (event.type === 'buffer' ? 0 : 45)) /
             60,
         ),
       ),

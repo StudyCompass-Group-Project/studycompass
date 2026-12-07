@@ -61,8 +61,8 @@ export default function CalendarDashboard({
   const days = view === 'week' ? getWeekDays(date) : getMonthDays(date)
   // Expand recurrence for the visible range AND the dashboard's today/next-week
   // summaries, so navigating never freezes commitments to their creation week.
-  const visibleBlocked = availabilityEvents(availability, toDateKey(days[0]), toDateKey(days.at(-1)))
-  const summaryBlocked = availabilityEvents(availability, toDateKey(getWeekDays(today)[0]), toDateKey(addDays(today, 7)))
+  const visibleBlocked = availabilityEvents(availability, toDateKey(days[0]), toDateKey(days.at(-1)), availabilityTimeZone)
+  const summaryBlocked = availabilityEvents(availability, toDateKey(getWeekDays(today)[0]), toDateKey(addDays(today, 7)), availabilityTimeZone)
   const blockedEvents = [...new Map([...visibleBlocked, ...summaryBlocked].map(event => [event.id, event])).values()]
   const allEvents = [...events, ...blockedEvents]
   const matches = [
@@ -73,7 +73,8 @@ export default function CalendarDashboard({
   const visibleEvents = eventsInRange(matches, days[0], days.at(-1))
   const studyEvents = events.filter(event => event.type === 'study' && !event.completed)
   const unusualClockTimes = studyEvents.some(event => timeToMinutes(event.end) <= timeToMinutes(event.start))
-  const planConflicts = findStudyPlanConflicts(studyEvents.filter(event => timeToMinutes(event.end) > timeToMinutes(event.start)), availability)
+  const planConflicts = findStudyPlanConflicts(studyEvents, availability, availabilityTimeZone)
+  const conflictCount = new Set(planConflicts.map(({ session }) => session.sessionId ?? session.id)).size
   const hasFilters = query.trim() !== '' || course !== 'all'
   const CalendarView = view === 'week' ? WeekCalendar : MonthCalendar
 
@@ -108,6 +109,7 @@ export default function CalendarDashboard({
           <div className="sc-availability-notice"><div><strong>Plan your study time</strong><span>Preview sessions around your saved commitments and deadlines.</span></div><a className="sc-button sc-button-dark" href="#/study-plan">Open study planner</a></div>
           {planMessage && <p className="sc-availability-notice" role="status">{planMessage}</p>}
           {unusualClockTimes && <p className="sc-availability-notice">A saved session crosses a clock change. Open its details to see the exact start, end, and elapsed study time.</p>}
+          {visibleBlocked.some(event => event.timingWarning) && <p className="sc-availability-conflict" role="alert">A commitment falls at an ambiguous or missing time during a clock change. Its hours are shown approximately. Adjust its hours or the planning window before generating a plan.</p>}
           {syllabusEnabled && reviewedCourses.length > 0 && <section className="sc-syllabus-summary" aria-labelledby="reviewed-courses-heading">
             <div className="sc-syllabus-summary-heading"><div><h2 id="reviewed-courses-heading">Reviewed syllabus information</h2>
               <p>Saved to your account · {reviewedCourses.length} reviewed {reviewedCourses.length === 1 ? 'syllabus' : 'syllabi'}.</p></div>
@@ -121,12 +123,13 @@ export default function CalendarDashboard({
           </section>}
           {availabilityEnabled && <div className="sc-availability-notice">
             <strong>Saved study availability</strong>
-            <span>Your blocked hours are saved to your account. Schedule time zone: {availabilityTimeZone}.</span>
+            <span>Your blocked hours and transition buffers are saved to your account. Schedule time zone: {availabilityTimeZone}.</span>
             <a href="#/onboarding-study-availability">Edit blocked hours</a>
           </div>}
           {planConflicts.length > 0 && <div className="sc-availability-conflict" role="alert">
-            {planConflicts.length} study {planConflicts.length === 1 ? 'session overlaps' : 'sessions overlap'} blocked time.
+            {conflictCount} study {conflictCount === 1 ? 'session overlaps' : 'sessions overlap'} blocked time or a transition buffer.
             {' '}Review or regenerate the plan. Existing sessions have not been moved or deleted.
+            <a href="#/study-plan">Review study plan</a>
           </div>}
           <CalendarToolbar
             date={date}

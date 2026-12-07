@@ -71,9 +71,11 @@ app.use((err, req, res, next) => {
 
 try {
   await pool.query("SELECT 1");
+  await pool.query("SELECT buffer_before_minutes, buffer_after_minutes FROM availability_blocks LIMIT 0");
   console.log("Connected to PostgreSQL");
 } catch (err) {
-  console.error("Could not connect to PostgreSQL:", err.message);
+  if (err.code === '42703') console.error('Availability buffers need a database update. From server, run npm run db:migrate, then restart the server. Do not run schema.sql.');
+  else console.error("Could not connect to PostgreSQL:", err.message);
   process.exit(1);
 }
 

@@ -5,6 +5,7 @@ import {
   availabilityEvents,
   AVAILABILITY_STORAGE_KEY,
   findStudyPlanConflicts,
+  normalizeBlock,
   getAvailableStudyWindows,
   readAvailability,
   summarizeAvailability,
@@ -188,7 +189,7 @@ test('preview storage round-trips only availability and rejects damaged or wrong
     timeZone: 'America/Los_Angeles',
   }
   writeAvailability(saved, storage)
-  assert.deepEqual(readAvailability(storage, saved.timeZone).blocks, [block()])
+  assert.deepEqual(readAvailability(storage, saved.timeZone).blocks, [normalizeBlock(block())])
   assert.equal(readAvailability(storage, saved.timeZone).completed, true)
   assert.ok(!data.get(AVAILABILITY_STORAGE_KEY).includes('password'))
   assert.ok(!data.get(AVAILABILITY_STORAGE_KEY).includes('email'))
@@ -203,4 +204,62 @@ test('preview storage round-trips only availability and rejects damaged or wrong
       },
     }),
   )
+})
+
+test('Friday buffers protect transition time, preserve the commitment, and flag saved sessions without moving them', () => {
+  const friday = block({ days: [4], start: '09:00', end: '12:00', bufferBefore: 30, bufferAfter: 30 })
+  const events = availabilityEvents([friday], '2026-12-11', '2026-12-11', 'America/Los_Angeles')
+  const commitment = events.find(e => e.type === 'commitment')
+  assert.equal(commitment.start, '09:00'); assert.equal(commitment.end, '12:00')
+  assert.deepEqual(events.filter(e => e.type === 'buffer').map(e => [e.start, e.end]), [['08:30', '09:00'], ['12:00', '12:30']])
+  const saved = [session('08:00', '09:00', '2026-12-11')], original = structuredClone(saved)
+  assert.equal(findStudyPlanConflicts(saved, [friday]).length, 1)
+  assert.deepEqual(saved, original)
+  assert.equal(findStudyPlanConflicts([session('08:00', '08:30', '2026-12-11'), session('12:30', '13:00', '2026-12-11')], [friday]).length, 0)
+  assert.deepEqual(getAvailableStudyWindows([friday], '2026-12-11', '08:00', '13:00'), [
+    { date: '2026-12-11', start: '08:00', end: '08:30' }, { date: '2026-12-11', start: '12:30', end: '13:00' },
+  ])
+  assert.equal(availabilityEvents([block()], '2026-12-11', '2026-12-11').some(e => e.type === 'buffer'), false)
+})
+
+test('buffers on either side of midnight reach adjacent views, including an overnight block starting two days earlier', () => {
+  const once = block({ recurring: false, date: '2027-01-01', start: '00:15', end: '01:00', bufferBefore: 30, bufferAfter: 0 })
+  assert.deepEqual(availabilityEvents([once], '2026-12-31', '2026-12-31').map(e => [e.type, e.start, e.end]), [['buffer', '23:45', '24:00']])
+  const long = block({ days: [5], start: '23:50', end: '23:45', bufferBefore: 0, bufferAfter: 60 })
+  assert.deepEqual(availabilityEvents([long], '2026-12-07', '2026-12-07').map(e => [e.type, e.start, e.end]), [['buffer', '00:00', '00:45']])
+  const future = { ...once, recurring: true, days: [4], date: '', startDate: '2027-01-08' }
+  assert.equal(availabilityEvents([future], '2026-12-31', '2026-12-31').length, 0)
+})
+
+test('overlapping buffers are counted once, and zero on one side permits adjacency there', () => {
+  const first = block({ days: [4], start: '09:00', end: '12:00', bufferBefore: 30, bufferAfter: 30 })
+  const second = block({ id: 'second', days: [4], start: '12:00', end: '13:00', bufferBefore: 30, bufferAfter: 0 })
+  assert.equal(summarizeAvailability([first, second], ['2026-12-11']).blockedHours, 4.5)
+  assert.equal(findStudyPlanConflicts([session('13:00', '14:00', '2026-12-11')], [first, second]).length, 0)
+})
+
+test('buffers use elapsed minutes across DST and saved-session conflicts compare real instants in a repeated hour', () => {
+  const zone = 'America/Los_Angeles'
+  const spring = block({ days: [6], start: '03:00', end: '04:00', bufferBefore: 60, bufferAfter: 0 })
+  const before = availabilityEvents([spring], '2027-03-14', '2027-03-14', zone).find(e => e.type === 'buffer')
+  assert.equal(before.start, '01:00'); assert.equal(before.end, '03:00'); assert.equal(before.durationMinutes, 60)
+  assert.equal(before.intervalStart, Date.parse('2027-03-14T09:00:00Z'))
+  const fall = block({ days: [6], start: '02:00', end: '03:00', bufferBefore: 60, bufferAfter: 0 })
+  const firstHour = { ...session('01:00', '01:30', '2027-11-07'), sessionStart: '2027-11-07T08:00:00Z', sessionEnd: '2027-11-07T08:30:00Z' }
+  const secondHour = { ...firstHour, sessionStart: '2027-11-07T09:00:00Z', sessionEnd: '2027-11-07T09:30:00Z' }
+  assert.equal(findStudyPlanConflicts([firstHour], [fall], zone).length, 0)
+  assert.equal(findStudyPlanConflicts([secondHour], [fall], zone).length, 1)
+})
+
+test('an ambiguous future recurrence stays visible with an explicit clock-change warning', () => {
+  const events = availabilityEvents([block({ days: [6], start: '01:30', end: '03:00', bufferBefore: 15 })], '2027-11-07', '2027-11-07', 'America/Los_Angeles')
+  assert.ok(events.length)
+  assert.ok(events.every(e => e.timingWarning && e.intervalStart === undefined))
+})
+
+test('overnight buffers remain visible when a time zone skips midnight', () => {
+  const events = availabilityEvents([block({ recurring: false, date: '2027-09-04', start: '23:00', end: '01:00', bufferBefore: 15, bufferAfter: 15 })], '2027-09-04', '2027-09-05', 'America/Santiago')
+  assert.ok(events.every(e => e.durationMinutes > 0 && !e.timingWarning))
+  assert.deepEqual(events.filter(e => e.type === 'commitment').map(e => [e.date, e.start, e.end, e.durationMinutes]), [['2027-09-04', '23:00', '24:00', 60]])
+  assert.deepEqual(events.filter(e => e.type === 'buffer' && e.date === '2027-09-05').map(e => [e.start, e.end, e.durationMinutes]), [['01:00', '01:15', 15]])
 })

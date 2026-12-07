@@ -7,6 +7,7 @@ import {
   parseEnum,
   parseDate,
   parseBoolean,
+  parseBufferMinutes,
   parseAll,
   buildUpdate,
   assertRange,
@@ -25,9 +26,11 @@ const parsers = {
   end_time: (v) => parseDate(v, "end_time", { required: true }),
   is_recurring: (v) => parseBoolean(v, "is_recurring", { required: true }),
   recurrence_rule: (v) => parseString(v, "recurrence_rule", { max: 255 }), // e.g. FREQ=WEEKLY;BYDAY=MO,WE
+  buffer_before_minutes: (v) => parseBufferMinutes(v, "buffer_before_minutes"),
+  buffer_after_minutes: (v) => parseBufferMinutes(v, "buffer_after_minutes"),
 };
 
-const COLUMNS = "id, name, category, start_time, end_time, is_recurring, recurrence_rule";
+const COLUMNS = "id, name, category, start_time, end_time, is_recurring, recurrence_rule, buffer_before_minutes, buffer_after_minutes";
 
 // GET /api/availability?from=...&to=...&category=commute
 // Recurring blocks are ALWAYS returned: their stored start_time is just the first
@@ -44,8 +47,8 @@ router.get("/", async (req, res) => {
       WHERE user_id = $1
         AND ($4::text IS NULL OR category = $4)
         AND (is_recurring IS TRUE
-             OR (($3::timestamptz IS NULL OR start_time < $3)
-                 AND ($2::timestamptz IS NULL OR end_time > $2)))
+             OR (($3::timestamptz IS NULL OR start_time - buffer_before_minutes * INTERVAL '1 minute' < $3)
+                 AND ($2::timestamptz IS NULL OR end_time + buffer_after_minutes * INTERVAL '1 minute' > $2)))
       ORDER BY start_time ASC, id ASC`,
     [req.userId, from, to, category]
   );
@@ -54,15 +57,15 @@ router.get("/", async (req, res) => {
 
 // POST /api/availability
 router.post("/", async (req, res) => {
-  const data = parseAll(req.body ?? {}, parsers, { is_recurring: false });
+  const data = parseAll(req.body ?? {}, parsers, { is_recurring: false, buffer_before_minutes: 0, buffer_after_minutes: 0 });
   assertRange(data.start_time, data.end_time);
 
   const { rows } = await pool.query(
     `INSERT INTO availability_blocks
-            (user_id, name, category, start_time, end_time, is_recurring, recurrence_rule)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (user_id, name, category, start_time, end_time, is_recurring, recurrence_rule, buffer_before_minutes, buffer_after_minutes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING ${COLUMNS}`,
-    [req.userId, data.name, data.category, data.start_time, data.end_time, data.is_recurring, data.recurrence_rule]
+    [req.userId, data.name, data.category, data.start_time, data.end_time, data.is_recurring, data.recurrence_rule, data.buffer_before_minutes, data.buffer_after_minutes]
   );
   res.status(201).json(rows[0]);
 });

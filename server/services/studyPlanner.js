@@ -30,7 +30,8 @@ export async function readPlanningState(db, userId, lock = false) {
   const { rows: assignments } = await db.query(`SELECT a.id, a.course_id, a.title, a.description, a.due_date, a.completed,
       a.estimated_hours::float AS estimated_hours
     FROM assignments a JOIN courses c ON c.id = a.course_id WHERE c.user_id = $1 ORDER BY a.id${suffix('a')}`, [userId]);
-  const { rows: blocks } = await db.query(`SELECT b.id, b.name, b.start_time, b.end_time, b.is_recurring, b.recurrence_rule
+  const { rows: blocks } = await db.query(`SELECT b.id, b.name, b.start_time, b.end_time, b.is_recurring, b.recurrence_rule,
+      b.buffer_before_minutes, b.buffer_after_minutes
     FROM availability_blocks b WHERE b.user_id = $1 ORDER BY b.id${suffix('b')}`, [userId]);
   const { rows: classes } = await db.query(`SELECT cs.id, cs.course_id, cs.day_of_week, cs.start_time, cs.end_time
     FROM course_schedules cs JOIN courses c ON c.id = cs.course_id WHERE c.user_id = $1 ORDER BY cs.id${suffix('cs')}`, [userId]);
@@ -42,6 +43,10 @@ export async function readPlanningState(db, userId, lock = false) {
 export const stateFingerprint = state => createHash('sha256').update(JSON.stringify(state)).digest('hex');
 
 export function planningContext(state, options, start) {
+  for (const block of state.blocks) {
+    if (['buffer_before_minutes', 'buffer_after_minutes'].some(field => block[field] !== undefined && ![0, 15, 30, 60].includes(block[field])))
+      throw new HttpError(409, 'A saved commitment has an invalid transition buffer. Edit its buffer before planning.');
+  }
   for (const row of [...state.blocks, ...state.sessions]) {
     if (!Number.isFinite(Date.parse(row.start_time)) || !Number.isFinite(Date.parse(row.end_time)) || new Date(row.end_time) <= new Date(row.start_time))
       throw new HttpError(409, 'A saved time block or study session has an invalid time range. Correct it before planning.');

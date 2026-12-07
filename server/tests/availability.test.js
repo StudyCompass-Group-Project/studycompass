@@ -32,11 +32,11 @@ test('availability routes accept the UI contract and scope every operation to th
   }
   const payload = { name: 'Gym', category: 'other', start_time: '2026-12-03T02:00:00.000Z',
     end_time: '2026-12-03T03:00:00.000Z', is_recurring: true, recurrence_rule: 'FREQ=WEEKLY;BYDAY=WE' };
-  const row = { id: 42, ...payload };
+  const row = { id: 42, ...payload, buffer_before_minutes: 0, buffer_after_minutes: 0 };
   try {
     expectedQueries.push((sql, values) => {
       assert.match(sql, /INSERT INTO availability_blocks/);
-      assert.deepEqual(values, [17, payload.name, payload.category, payload.start_time, payload.end_time, true, payload.recurrence_rule]);
+      assert.deepEqual(values, [17, payload.name, payload.category, payload.start_time, payload.end_time, true, payload.recurrence_rule, 0, 0]);
       return { rows: [row] };
     });
     assert.deepEqual(await call('POST', '', { ...payload, user_id: 18 }), { status: 201, data: row });
@@ -44,6 +44,8 @@ test('availability routes accept the UI contract and scope every operation to th
     expectedQueries.push((sql, values) => {
       assert.match(sql, /WHERE user_id = \$1/);
       assert.match(sql, /is_recurring IS TRUE/);
+      assert.match(sql, /start_time - buffer_before_minutes/);
+      assert.match(sql, /end_time \+ buffer_after_minutes/);
       assert.equal(values[0], 17);
       return { rows: [row] };
     });
@@ -62,6 +64,35 @@ test('availability routes accept the UI contract and scope every operation to th
       return { rows: [updated] };
     });
     assert.deepEqual(await call('PATCH', '/42', { end_time: updated.end_time }), { status: 200, data: updated });
+
+    const buffered = { ...updated, buffer_before_minutes: 30, buffer_after_minutes: 60 };
+    expectedQueries.push((sql, values) => {
+      assert.match(sql, /SET buffer_before_minutes = \$1, buffer_after_minutes = \$2/);
+      assert.match(sql, /WHERE id = \$3 AND user_id = \$4/);
+      assert.deepEqual(values, [30, 60, '42', 17]);
+      return { rows: [buffered] };
+    });
+    assert.deepEqual(await call('PATCH', '/42', { buffer_before_minutes: 30, buffer_after_minutes: 60 }), { status: 200, data: buffered });
+    expectedQueries.push((sql, values) => {
+      assert.match(sql, /SET buffer_before_minutes = \$1/);
+      assert.deepEqual(values, [0, '42', 17]);
+      return { rows: [{ ...buffered, buffer_before_minutes: 0 }] };
+    });
+    assert.equal((await call('PATCH', '/42', { buffer_before_minutes: 0 })).data.buffer_after_minutes, 60);
+    expectedQueries.push((sql, values) => {
+      assert.deepEqual(values.slice(-2), [15, 30]);
+      return { rows: [{ ...row, buffer_before_minutes: 15, buffer_after_minutes: 30 }] };
+    });
+    assert.equal((await call('POST', '', { ...payload, buffer_before_minutes: 15, buffer_after_minutes: 30 })).status, 201);
+    for (const invalid of [-15, 16, 90, 1.5, null, true, 'bad']) {
+      assert.equal((await call('POST', '', { ...payload, buffer_before_minutes: invalid })).status, 400);
+      assert.equal((await call('PATCH', '/42', { buffer_after_minutes: invalid })).status, 400);
+    }
+    expectedQueries.push((_sql, values) => {
+      assert.deepEqual(values, [15, '42', 18]);
+      return { rows: [] };
+    });
+    assert.equal((await call('PATCH', '/42', { buffer_before_minutes: 15 }, 18)).status, 404);
 
     expectedQueries.push((sql, values) => {
       assert.match(sql, /WHERE id = \$1 AND user_id = \$2/);

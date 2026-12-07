@@ -21,16 +21,18 @@ git pull --ff-only origin release/local-v0.1.0
 Keep your working `server/.env`. The backend reads `CONNECTION_STRING` for the
 existing Neon database, plus `JWT_SECRET`, `PORT=5000`,
 `CLIENT_URL=http://localhost:5173`, and `NODE_ENV=development`. Keep the existing
-Gemini settings for later work. No migration is included; do not replace a
-working environment file or run `schema.sql` against the existing database.
+Gemini settings for study planning. Keep that environment file. This checkpoint
+adds two buffer columns through the migration below; do not run the full
+`schema.sql` against the existing database.
 
 Use the working Node 24 installation. Run each process in a separate terminal,
 starting from the repository root. Restart the backend as well as the frontend
-after pulling this checkpoint: the backend now supports applying a reviewed plan.
+after pulling this checkpoint. Stop the backend before running the migration.
 
 ```sh
 cd server
 npm ci
+npm run db:migrate
 npm run dev
 ```
 
@@ -46,6 +48,15 @@ before retrying. Use localhost consistently instead of mixing it with 127.0.0.1.
 For a local built-bundle check, `npm run build` then `npm run preview` from
 `client` uses the same proxy. Keep the backend in development mode. This is
 local setup, not a hosted deployment configuration.
+
+`npm run db:migrate` uses the existing server connection string and runs
+`server/db/migrations/001_availability_buffers.sql` in one transaction. It adds
+`buffer_before_minutes` and `buffer_after_minutes`, both integer, non-null,
+default 0, restricted to 0/15/30/60. Existing commitments keep their times;
+courses, assignments, and sessions are untouched. It is safe to rerun. Lock and
+statement timeouts prevent waiting indefinitely for an active database transaction.
+If the command fails, resolve its error before starting the new backend. The
+backend also checks these columns at startup and explains when migration is needed.
 
 ## Authentication
 
@@ -76,6 +87,19 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
 - Weekly blocks store selected weekdays and a first occurrence on or after the
   chosen start date. One-time and overnight blocks retain their local dates and
   times in the account's zone. The calendar shows that zone explicitly.
+- Each commitment has independent before/after transition buffers of 0, 15, 30,
+  or 60 minutes. The UI starts new entries at 15 on each side; existing records
+  and older API clients default to 0. Editing a block preserves its values.
+  The API returns both buffers and PATCH changes only supplied fields.
+- Calendar events preserve the original commitment times and show lighter buffer
+  segments. Weekly totals include buffers and merge overlaps. The planner expands
+  each occurrence by the selected elapsed minutes before subtracting busy time,
+  including overnight shifts and daylight-saving changes. A Friday 09:00–12:00
+  block with 30 minutes on each side keeps 08:30–12:30 free.
+- Buffer edits never move saved sessions. Calendar conflicts include buffers and
+  link to the planner. Generate a new preview with replacement enabled when you
+  want to reschedule existing generated sessions; review and approve it to save.
+  A change to either buffer invalidates an older preview on the server.
 - Existing daily rules, weekly rules, and weekly rules without BYDAY can load.
   Unsupported recurrence constraints, full-day/multi-day rows, or malformed
   records show an error rather than silently dropping them or marking time free.
@@ -152,7 +176,7 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
   server free-slot and validation logic. Visual syllabus extraction stays outside
   this flow. The existing `GEMINI_API_KEY`, `GEMINI_MODEL`, and optional fallback
   configuration are used; no client-side key or environment-file change is needed.
-- Planning avoids blocked time, class meetings, and kept study sessions. Completed
+- Planning avoids blocked time with transition buffers, class meetings, and kept study sessions. Completed
   work and future/in-progress saved sessions count toward an estimate. Past sessions
   that were never marked complete do not count as work done. Unsupported recurrence
   and ambiguous/missing clock times stop planning instead of silently freeing time.
@@ -182,8 +206,8 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
   Missing AI configuration, quota limits, network failures, or no usable free time
   show feedback without changing saved sessions.
 - The original direct-generation API remains available for existing callers. The
-  release UI always uses preview followed by explicit approval. No migration or
-  additional dependency is included.
+  release UI always uses preview followed by explicit approval. The buffer-column
+  migration above is required; no additional dependency is included.
 
 ## Routes
 
@@ -281,6 +305,22 @@ refresh and signing out/in before this planning milestone began.
    sessions must stay intact. Neither a provider error nor a cancellation should
    claim that a new plan was saved.
 
+## Laptop check: transition buffers
+
+1. Pull this branch, stop the backend, run `npm run db:migrate` from `server`, then
+   restart both processes. Existing entries should show zero on each side.
+2. Edit the Friday 09:00–12:00 block: select 30 minutes before and 30 after.
+   Save. Check the original 09:00–12:00 commitment plus lighter 08:30–09:00 and
+   12:00–12:30 buffers. Refresh and sign out/in to verify both values persist.
+3. If the 08:00–09:00 session was saved, expect a conflict notice and the same
+   session times. Open the planner, enable replacement for upcoming generated
+   sessions, generate a new preview, and check that no proposed session enters
+   08:30–12:30. Save only after reviewing it, then refresh the calendar.
+4. Try zero on just one side, an overnight commitment, and a new entry (defaults
+   to 15 on each side). Confirm separate values, correct shading, and persistence.
+5. Generate a preview, change only a buffer in another tab, then try saving the
+   old preview. It must be rejected without changing the saved plan.
+
 ## Verification
 
 From `client`:
@@ -297,13 +337,17 @@ From `server`:
 npm test
 ```
 
-All 91 frontend tests pass in UTC and America/Los_Angeles. The 18 backend tests
+All 99 frontend tests pass in UTC and America/Los_Angeles. The 22 backend tests
 cover availability, daylight-saving recurrence, syllabus approval, planner constraints,
 coverage, ownership, preview signatures/expiry, unchanged previews, replay rejection,
-and transactional rollback. Service tests use controlled responses and route tests
+and transactional rollback. Buffer regressions cover separate API fields,
+zero defaults, validation, exact adjacent endpoints, midnight/week/year crossings,
+overlap merging, DST elapsed minutes, and rejection of stale buffer-only previews.
+Service tests use controlled responses and route tests
 stub the database and Gemini. No live Neon writes or live provider calls were made.
 The tests check lock-query construction, not concurrency against a real PostgreSQL
 instance; the live laptop checks above remain necessary.
+The additive SQL was reviewed but has not been executed against Neon here.
 The production build passes. Lint has one pre-existing set-state-in-effect
 warning in SyllabusSource.jsx and no new warnings.
 
@@ -311,7 +355,9 @@ The user verified sign-in, refresh persistence, and sign-out in their browser.
 Health, registration, /me, and onboarding status also succeeded against their
 local backend and Neon. The user also confirmed availability time-zone setup,
 editing, deleting, and refreshing, plus saved syllabus/course/deadline persistence
-after refresh and sign-out/in. The new planner still needs the laptop checks above.
+after refresh and sign-out/in. The user confirmed successful plan generation.
+Planner save/completion/replacement and the new buffers still need the laptop
+checks above.
 Automated browser interaction was previously blocked by an automatic approval review
 usage limit; no visual QA of this checkpoint is claimed.
 

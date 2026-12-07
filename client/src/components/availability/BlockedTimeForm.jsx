@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
-import { CATEGORIES, normalizeBlock, validateBlockedTime } from '../../utils/availability.js'
+import { BUFFER_MINUTES, CATEGORIES, normalizeBlock, validateBlockedTime } from '../../utils/availability.js'
 import { timeToMinutes, toDateKey, WEEKDAYS } from '../../utils/calendar.js'
 
 export default function BlockedTimeForm({ block, onSave, onCancel, onDirtyChange, disabled = false, dateToday }) {
   const [today] = useState(() => dateToday ?? toDateKey(new Date()))
   const [values, setValues] = useState(
     () =>
-      block ?? {
+      block ? normalizeBlock(block) : {
         title: '',
         category: CATEGORIES[0],
         days: [],
@@ -15,6 +15,8 @@ export default function BlockedTimeForm({ block, onSave, onCancel, onDirtyChange
         recurring: true,
         date: today,
         startDate: today,
+        bufferBefore: 15,
+        bufferAfter: 15,
       },
   )
   const [errors, setErrors] = useState({})
@@ -196,6 +198,27 @@ export default function BlockedTimeForm({ block, onSave, onCancel, onDirtyChange
               ? 'Ends the following day. Both days will be blocked.'
               : 'For an overnight shift, choose an end time earlier than its start.'}
           </p>
+          <fieldset aria-describedby="av-buffer-help">
+            <legend>Transition time</legend>
+            <div className="sc-av-time-fields">
+              {['bufferBefore', 'bufferAfter'].map(name => (
+                <div className="sc-av-field" key={name}>
+                  <label htmlFor={`av-${name}`}>{name === 'bufferBefore' ? 'Buffer before' : 'Buffer after'}</label>
+                  <select id={`av-${name}`} data-field={name} value={values[name]}
+                    onChange={event => change(name, Number(event.target.value))}
+                    aria-invalid={Boolean(errors[name])}
+                    aria-describedby={errors[name] ? `av-${name}-error` : 'av-buffer-help'}>
+                    {BUFFER_MINUTES.map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'None' : `${minutes} minutes`}</option>)}
+                  </select>
+                  {fieldError(name)}
+                </div>
+              ))}
+            </div>
+            <p className="sc-av-muted sc-av-buffer-help" id="av-buffer-help">
+              Keep extra time free for travel, preparation, or a break. Your commitment keeps its original times.
+              {' '}Changing a buffer does not move saved study sessions; review and regenerate your plan if needed.
+            </p>
+          </fieldset>
           {saveError && (
             <p role="alert" className="sc-av-error">
               {saveError}

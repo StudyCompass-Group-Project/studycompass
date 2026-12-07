@@ -55,6 +55,12 @@ export function parseInteger(value, field, opts = {}) {
   if (n !== null && !Number.isInteger(n)) bad(`${field} must be a whole number`);
   return n;
 }
+
+export function parseBufferMinutes(value, field) {
+  const minutes = parseInteger(value, field, { required: true });
+  if (![0, 15, 30, 60].includes(minutes)) bad(`${field} must be 0, 15, 30, or 60 minutes`);
+  return minutes;
+}
  
 // A database id (SERIAL = positive 32-bit integer).
 export const parseId = (value, field, opts = {}) =>

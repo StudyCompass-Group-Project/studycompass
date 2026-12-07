@@ -69,7 +69,7 @@ export default function EventDetailsDialog({ event, onClose, isDemo, timeZone, o
           <div>
             <dt>Duration</dt>
             <dd>
-              {event.sessionStart ? Math.round((Date.parse(event.sessionEnd) - Date.parse(event.sessionStart)) / 60000) : timeToMinutes(event.end) - timeToMinutes(event.start)} minutes
+              {event.sessionStart ? Math.round((Date.parse(event.sessionEnd) - Date.parse(event.sessionStart)) / 60000) : event.durationMinutes ?? timeToMinutes(event.end) - timeToMinutes(event.start)} minutes
             </dd>
           </div>
         )}
@@ -92,6 +92,7 @@ export default function EventDetailsDialog({ event, onClose, isDemo, timeZone, o
       </dl>
       {event.sessionStart && <p className="sc-muted">Full session: {new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'long' }).format(new Date(event.sessionStart))} – {new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'long' }).format(new Date(event.sessionEnd))}</p>}
       {error && <p role="alert" className="sy-error">{error}</p>}
+      {event.timingWarning && <p role="alert" className="sy-error">{event.timingWarning}</p>}
       {event.description && (
         <p className="sc-event-description">{event.description}</p>
       )}

@@ -34,8 +34,8 @@ export default function OnboardingStudyAvailability({
   const [pendingRemoval, setPendingRemoval] = useState(null)
   const days = getWeekDays(week)
   const keys = days.map(toDateKey)
-  const events = availabilityEvents(blocks, keys[0], keys[6])
-  const summary = summarizeAvailability(blocks, keys)
+  const events = availabilityEvents(blocks, keys[0], keys[6], timeZone)
+  const summary = summarizeAvailability(blocks, keys, timeZone)
   const activeCount = new Set(events.map(event => event.availabilityBlockId)).size
   const editing = blocks.find((block) => block.id === editingId)
   const hours = (value) => Number(value.toFixed(1)).toLocaleString()
@@ -56,7 +56,7 @@ export default function OnboardingStudyAvailability({
     const error = await onSave(block, editingId)
     if (error) return error
     setNotice(
-      `${block.title} ${editing ? 'updated' : 'added'} and saved to your account. The calendar now uses these blocked hours.`,
+      `${block.title} ${editing ? 'updated' : 'added'} and saved to your account. The calendar and planner now use these hours and buffers. Review your calendar for any conflicts with saved sessions.`,
     )
     resetForm()
     return ''
@@ -133,7 +133,7 @@ export default function OnboardingStudyAvailability({
           </p>
           <p className="sc-av-preview-note">
             Blocked time is saved to your account and shared with your calendar, including after you sign out
-            or use another device. Syllabus review and deadlines still use sample data in this tab.
+            or use another device. Add a buffer when you need extra time before or after a commitment.
           </p>
         </section>
         {blocks.length === 0 && <section className="sc-av-card sc-av-zone" aria-labelledby="av-zone-heading">
@@ -198,6 +198,9 @@ export default function OnboardingStudyAvailability({
                   <span>
                     <i /> Blocked
                   </span>
+                  <span className="sc-av-buffer-legend">
+                    <i /> Buffer
+                  </span>
                   <span>
                     <i /> Unblocked
                   </span>
@@ -231,8 +234,11 @@ export default function OnboardingStudyAvailability({
                 </p>
               )}
               <AvailabilityWeek date={week} events={events} onEdit={edit} />
+              {events.some(event => event.timingWarning) && <p className="sc-av-action-error" role="alert">
+                A commitment falls at an ambiguous or missing time during a clock change. Its hours are shown approximately. Adjust its hours or the planning window before generating a plan.
+              </p>}
               <p className="sc-av-muted sc-av-grid-note">
-                Weekly blocks repeat on the selected days from their start date. Overlapping hours are counted only once.
+                Weekly blocks repeat on the selected days from their start date. Lighter blocks show transition buffers. Totals include buffers; overlapping hours are counted only once.
               </p>
             </section>
           </div>
@@ -278,6 +284,7 @@ export default function OnboardingStudyAvailability({
                         <span>
                           {block.category} · {block.recurring ? `Weekly from ${block.startDate}` : 'Once'}
                         </span>
+                        <span>Buffer: {block.bufferBefore ?? 0} min before · {block.bufferAfter ?? 0} min after</span>
                       </div>
                       <div className="sc-av-block-actions">
                         <button

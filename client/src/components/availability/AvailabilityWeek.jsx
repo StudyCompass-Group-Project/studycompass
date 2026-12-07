@@ -12,7 +12,7 @@ import {
 export default function AvailabilityWeek({ date, events, onEdit }) {
   const days = getWeekDays(date)
   const start = Math.min(7, ...events.map((event) => Math.floor(timeToMinutes(event.start) / 60)))
-  const end = Math.max(22, ...events.map((event) => Math.ceil(timeToMinutes(event.end) / 60)))
+  const end = Math.max(22, ...events.map((event) => Math.ceil(timeToMinutes(event.layoutEnd ?? event.end) / 60)))
   const hours = Array.from({ length: end - start }, (_, index) => start + index)
   return (
     <div
@@ -44,13 +44,13 @@ export default function AvailabilityWeek({ date, events, onEdit }) {
                 <button
                   key={event.id}
                   type="button"
-                  className="sc-av-time-block"
+                  className={`sc-av-time-block${event.type === 'buffer' ? ' sc-av-buffer-block' : ''}`}
                   onClick={() => onEdit(event.availabilityBlockId)}
                   aria-label={`Edit ${event.title}, ${formatDate(day)}, ${eventTimeLabel(event)}`}
                   title={`${event.title} · ${eventTimeLabel(event)}`}
                   style={{
                     top: `${((timeToMinutes(event.start) - start * 60) / 60) * 32}px`,
-                    height: `${Math.max(8, ((timeToMinutes(event.end) - timeToMinutes(event.start)) / 60) * 32 - 2)}px`,
+                    height: `${Math.max(8, ((timeToMinutes(event.layoutEnd ?? event.end) - timeToMinutes(event.start)) / 60) * 32 - 2)}px`,
                     left: `calc(${(lane / laneCount) * 100}% + 2px)`,
                     width: `calc(${100 / laneCount}% - 4px)`,
                   }}

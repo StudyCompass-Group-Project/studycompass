@@ -10,6 +10,7 @@ import {
   parseHHMM,
   WEEKDAY_NAMES,
 } from "./timezone.js";
+import { parseBufferMinutes } from "./validate.js";
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -83,13 +84,18 @@ export function buildBusyIntervals({ blocks, classSchedules, sessions, rangeStar
   const push = (s, e) => {
     if (e > startMs && s < endMs) busy.push({ start: Math.max(s, startMs), end: Math.min(e, endMs) });
   };
-  const dates = localDates(rangeStart, rangeEnd, tz, 1);
+  // An overnight block plus its after-buffer can reach two civil days later.
+  const dates = localDates(rangeStart, rangeEnd, tz, 2);
 
   for (const b of blocks) {
+    const before = parseBufferMinutes(b.buffer_before_minutes === undefined ? 0 : b.buffer_before_minutes, 'buffer_before_minutes') * MIN;
+    const after = parseBufferMinutes(b.buffer_after_minutes === undefined ? 0 : b.buffer_after_minutes, 'buffer_after_minutes') * MIN;
+    // Apply elapsed-minute buffers to each occurrence, before range clipping.
+    const pushBlock = (s, e) => push(s - before, e + after);
     const bs = new Date(b.start_time);
     const be = new Date(b.end_time);
     if (!b.is_recurring) {
-      push(bs.getTime(), be.getTime());
+      pushBlock(bs.getTime(), be.getTime());
       continue;
     }
     const base = localParts(bs, tz);
@@ -98,7 +104,7 @@ export function buildBusyIntervals({ blocks, classSchedules, sessions, rangeStar
       warnings.push(
         `"${b.name}" repeats in a way the planner can't read, so only its first occurrence was avoided.`
       );
-      push(bs.getTime(), be.getTime());
+      pushBlock(bs.getTime(), be.getTime());
       continue;
     }
     if (rule.ignored.length) {
@@ -115,7 +121,7 @@ export function buildBusyIntervals({ blocks, classSchedules, sessions, rangeStar
       // Repeat local start/end times, not the UTC duration of the first shift.
       // An overnight shift can be one hour shorter/longer when clocks change.
       const e = zonedToUtcStrict(endDay.year, endDay.month, endDay.day, baseEnd.hour, baseEnd.minute, tz).getTime() + baseEnd.second * 1000;
-      push(s, e);
+      pushBlock(s, e);
     }
   }
 

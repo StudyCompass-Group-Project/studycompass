@@ -116,7 +116,7 @@ export function WeekCalendar({ date, today, events, onSelect }) {
                   onSelect={onSelect}
                   style={{
                     top: `${((from - start * 60) / 60) * 64}px`,
-                    height: `${((Math.min(to, end * 60) - from) / 60) * 64 - 4}px`,
+                    height: `${Math.max(2, ((Math.min(to, end * 60) - from) / 60) * 64 - (event.type === 'buffer' ? 2 : 4))}px`,
                     left: `calc(${(lane / laneCount) * 100}% + 3px)`,
                     width: `calc(${100 / laneCount}% - 6px)`,
                   }}

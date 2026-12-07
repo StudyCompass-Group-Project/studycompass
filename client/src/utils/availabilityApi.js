@@ -1,3 +1,5 @@
+import { addCivilDays, localDateTime, localTimeToIso } from './timezone.js'
+export { validTimeZone, addCivilDays, localDateTime, localTimeToIso } from './timezone.js'
 import { normalizeBlock, validateBlockedTime, validateAvailability } from './availability.js'
 
 const categoryToApi = {
@@ -5,48 +7,7 @@ const categoryToApi = {
   'Campus Organization': 'campus organization', Other: 'other',
 }
 const dayCodes = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
-const formatters = new Map()
-const pad = value => String(value).padStart(2, '0')
-
-export function validTimeZone(value) {
-  if (typeof value !== 'string' || !value || value.length > 64) return false
-  try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true } catch { return false }
-}
-
-export function localDateTime(instant, timeZone) {
-  if (!formatters.has(timeZone)) formatters.set(timeZone, new Intl.DateTimeFormat('en-US', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-  }))
-  const parts = Object.fromEntries(formatters.get(timeZone).formatToParts(new Date(instant)).map(p => [p.type, p.value]))
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${pad(Number(parts.hour) % 24)}:${parts.minute}`, seconds: Number(parts.second) }
-}
-
-// Civil-date arithmetic is independent of the device's time zone.
-export function addCivilDays(date, count) {
-  const value = new Date(`${date}T12:00:00Z`)
-  value.setUTCDate(value.getUTCDate() + count)
-  return value.toISOString().slice(0, 10)
-}
 const weekday = date => (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7
-
-// Consider offsets on both sides of a DST transition, then round-trip every
-// candidate. Never silently normalize a missing or repeated local clock time.
-export function localTimeToIso(date, time, timeZone) {
-  const wallMs = Date.parse(`${date}T${time}:00Z`)
-  if (!Number.isFinite(wallMs) || !validTimeZone(timeZone)) throw new Error('Choose a valid date, time, and time zone.')
-  const candidates = new Set()
-  for (const hours of [-36, -12, 0, 12, 36]) {
-    const sample = wallMs + hours * 3600000
-    const local = localDateTime(sample, timeZone)
-    const offset = Date.parse(`${local.date}T${local.time}:${pad(local.seconds)}Z`) - sample
-    const candidate = wallMs - offset
-    const roundTrip = localDateTime(candidate, timeZone)
-    if (roundTrip.date === date && roundTrip.time === time) candidates.add(candidate)
-  }
-  if (candidates.size !== 1) throw new Error(`The time ${time} on ${date} ${candidates.size ? 'occurs twice' : 'does not exist'} in ${timeZone} because of a clock change. Choose another time or start date.`)
-  return new Date([...candidates][0]).toISOString()
-}
 
 function readDays(rule, date) {
   if (!rule) return [weekday(date)]
@@ -79,6 +40,8 @@ export function availabilityFromApi(row, timeZone) {
       start: start.time, end: end.time, recurring: row.is_recurring,
       days: row.is_recurring ? readDays(row.recurrence_rule, start.date) : [],
       date: row.is_recurring ? '' : start.date,
+      bufferBefore: row.buffer_before_minutes === undefined ? 0 : row.buffer_before_minutes,
+      bufferAfter: row.buffer_after_minutes === undefined ? 0 : row.buffer_after_minutes,
       ...(row.is_recurring ? { startDate: start.date } : {}),
     }
     validateAvailability([block])
@@ -103,6 +66,8 @@ export function availabilityToApi(block, timeZone, now = new Date()) {
     start_time: localTimeToIso(date, block.start, timeZone),
     end_time: localTimeToIso(endDate, block.end, timeZone),
     is_recurring: block.recurring,
+    buffer_before_minutes: block.bufferBefore ?? 0,
+    buffer_after_minutes: block.bufferAfter ?? 0,
     recurrence_rule: block.recurring ? `FREQ=WEEKLY;BYDAY=${[...block.days].sort((a, b) => a - b).map(day => dayCodes[day]).join(',')}` : null,
   }
 }

@@ -64,6 +64,7 @@ export default function StudyPlan({ data, timeZone, busy, onSaved }) {
         </section>
         <form className="sy-card sp-section" onSubmit={generate} noValidate aria-busy={data.generating}>
           <h2>Plan a study window</h2><p className="sy-muted">Includes unfinished assignments due in the next selected days. Overdue assignments and later deadlines are outside this window. Date-only deadlines use the planning cutoff you approved.</p>
+          <p className="sy-muted">Your saved blocked hours and transition buffers are kept free. To reschedule existing generated sessions after changing a buffer, enable replacement below and review the new preview.</p>
           <fieldset className="sy-form-fields" disabled={pending}>
             <div className="sp-options">
               <label>Days ahead<input type="number" min="1" max="28" value={options.days} onChange={e => change('days', e.target.value)} /></label>
