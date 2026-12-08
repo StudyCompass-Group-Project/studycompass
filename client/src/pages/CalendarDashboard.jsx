@@ -42,6 +42,10 @@ export default function CalendarDashboard({
   planMessage = '',
   onCompleteSession,
   sessionBusy = false,
+  onAddAssignment,
+  onEditAssignment,
+  canAddAssignment = false,
+  assignmentBusy = false,
 }) {
   const [today] = useState(() => fromDateKey(localDateTime(new Date(), availabilityTimeZone).date))
   const [date, setDate] = useState(() => initialDate ? fromDateKey(initialDate) : today)
@@ -75,12 +79,17 @@ export default function CalendarDashboard({
   const unusualClockTimes = studyEvents.some(event => timeToMinutes(event.end) <= timeToMinutes(event.start))
   const planConflicts = findStudyPlanConflicts(studyEvents, availability, availabilityTimeZone)
   const conflictCount = new Set(planConflicts.map(({ session }) => session.sessionId ?? session.id)).size
+  const assignmentIssues = new Set(studyEvents.filter(event => event.scheduleWarning).map(event => event.sessionId))
   const hasFilters = query.trim() !== '' || course !== 'all'
   const CalendarView = view === 'week' ? WeekCalendar : MonthCalendar
 
   function clearFilters() {
     setQuery('')
     setCourse('all')
+  }
+  function selectEvent(event) {
+    if (event.type === 'deadline' && event.assignmentId && onEditAssignment) onEditAssignment(event.assignmentId)
+    else setSelectedEvent(event)
   }
 
   return (
@@ -108,6 +117,10 @@ export default function CalendarDashboard({
         <main id="calendar-dashboard" className="sc-main" tabIndex={-1}>
           <div className="sc-availability-notice"><div><strong>Plan your study time</strong><span>Preview sessions around your saved commitments and deadlines.</span></div><a className="sc-button sc-button-dark" href="#/study-plan">Open study planner</a></div>
           {planMessage && <p className="sc-availability-notice" role="status">{planMessage}</p>}
+          {onAddAssignment && <div className="sc-availability-notice"><span>{canAddAssignment ? 'Add new coursework or select a deadline to edit it.' : 'Review a syllabus to add your first course before adding assignments.'}</span>
+            <button type="button" className="sc-button" disabled={!canAddAssignment || assignmentBusy} onClick={onAddAssignment}>Add assignment</button></div>}
+          {assignmentIssues.size > 0 && <div className="sc-availability-conflict" role="alert">{assignmentIssues.size} saved study {assignmentIssues.size === 1 ? 'session needs' : 'sessions need'} review because an assignment is completed or its deadline is earlier than the session.
+            {' '}Open the session’s assignment to remove upcoming generated sessions, or review a replacement plan. <a href="#/study-plan">Open planner</a></div>}
           {unusualClockTimes && <p className="sc-availability-notice">A saved session crosses a clock change. Open its details to see the exact start, end, and elapsed study time.</p>}
           {visibleBlocked.some(event => event.timingWarning) && <p className="sc-availability-conflict" role="alert">A commitment falls at an ambiguous or missing time during a clock change. Its hours are shown approximately. Adjust its hours or the planning window before generating a plan.</p>}
           {syllabusEnabled && reviewedCourses.length > 0 && <section className="sc-syllabus-summary" aria-labelledby="reviewed-courses-heading">
@@ -221,7 +234,7 @@ export default function CalendarDashboard({
                       date={date}
                       today={today}
                       events={visibleEvents}
-                      onSelect={setSelectedEvent}
+                      onSelect={selectEvent}
                     />
                     <CalendarLegend />
                   </>
@@ -248,7 +261,7 @@ export default function CalendarDashboard({
                 events={allEvents}
                 date={date}
                 today={today}
-                onSelect={setSelectedEvent}
+                onSelect={selectEvent}
                 isDemo={isDemo}
                 syllabusEnabled={syllabusEnabled}
               />
@@ -267,6 +280,8 @@ export default function CalendarDashboard({
           event={events.find(event => event.id === selectedEvent.id) || selectedEvent}
           timeZone={availabilityTimeZone}
           onComplete={onCompleteSession}
+          onEditAssignment={selectedEvent.assignmentId && onEditAssignment ? () => { setSelectedEvent(null); onEditAssignment(selectedEvent.assignmentId) } : undefined}
+          assignmentBusy={assignmentBusy}
           busy={sessionBusy}
           isDemo={isDemo}
           onClose={() => setSelectedEvent(null)}

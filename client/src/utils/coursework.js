@@ -1,6 +1,7 @@
 import { localDateTime } from './availabilityApi.js'
 import { validateSyllabusReview } from './syllabus.js'
 import { sessionsToEvents } from './studyPlan.js'
+import { assignmentSessionIssues } from './assignments.js'
 
 export const courseLabel = course => [course.code, course.name, course.semester].filter(Boolean).join(' · ')
 const validId = value => Number.isSafeInteger(value) && value > 0
@@ -36,7 +37,8 @@ export function courseworkFromApi({ courses, assignments, syllabi, sessions = []
       const assignment = assignmentById.get(link.assignment_id)
       const reviewed = meta.review.deadlines.find(item => item.id === link.deadline_id)
       if (!assignment) continue // A deliberate assignment deletion must stay deleted.
-      if (!reviewed || assignment.course_id !== course.id) throw new Error(`Saved review ${syllabus.id} has invalid assignment links.`)
+      if (!reviewed) throw new Error(`Saved review ${syllabus.id} has invalid assignment links.`)
+      if (assignment.course_id !== course.id) continue // Another client may deliberately move it to another owned course.
       const sameDue = Date.parse(assignment.due_date) === Date.parse(link.due_date)
       const local = localDateTime(assignment.due_date, timeZone)
       const deadline = { ...reviewed, title: assignment.title, date: sameDue && !reviewed.time ? reviewed.date : local.date,
@@ -62,6 +64,7 @@ export function courseworkFromApi({ courses, assignments, syllabi, sessions = []
         info?.deadline.planningTime && `Planning cutoff: ${local.date} ${local.time} (${timeZone}); syllabus due time not specified.`].filter(Boolean).join('\n'),
     }
   })
+  const issues = new Map(assignmentSessionIssues(sessions, assignments).map(issue => [issue.sessionId, issue.reason]))
   return { courses: courses.map(course => ({ ...course, isSample: records.some(record => record.courseId === course.id && record.isSample) })), assignments, records, events, pending, syllabi,
-    sessions, studyEvents: sessionsToEvents(sessions, courses, timeZone) }
+    sessions, studyEvents: sessionsToEvents(sessions, courses, timeZone).map(event => ({ ...event, scheduleWarning: issues.get(event.sessionId) || '' })) }
 }

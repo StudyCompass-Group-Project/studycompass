@@ -8,7 +8,7 @@ import {
 } from '../../utils/calendar.js'
 import Icon from './Icon.jsx'
 
-export default function EventDetailsDialog({ event, onClose, isDemo, timeZone, onComplete, busy }) {
+export default function EventDetailsDialog({ event, onClose, isDemo, timeZone, onComplete, busy, onEditAssignment, assignmentBusy }) {
   const dialogRef = useRef(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -93,6 +93,7 @@ export default function EventDetailsDialog({ event, onClose, isDemo, timeZone, o
       {event.sessionStart && <p className="sc-muted">Full session: {new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'long' }).format(new Date(event.sessionStart))} – {new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'long' }).format(new Date(event.sessionEnd))}</p>}
       {error && <p role="alert" className="sy-error">{error}</p>}
       {event.timingWarning && <p role="alert" className="sy-error">{event.timingWarning}</p>}
+      {event.scheduleWarning && <p role="alert" className="sy-error">{event.scheduleWarning}</p>}
       {event.description && (
         <p className="sc-event-description">{event.description}</p>
       )}
@@ -104,6 +105,7 @@ export default function EventDetailsDialog({ event, onClose, isDemo, timeZone, o
         </p>
       )}
       <div className="sc-dialog-footer">
+        {onEditAssignment && <button type="button" className="sc-button" disabled={assignmentBusy} onClick={() => { dialogRef.current.close(); onEditAssignment() }}>Open assignment</button>}
         {event.sessionId && onComplete && <button type="button" className="sc-button sc-button-dark" disabled={busy} onClick={async () => {
           setError(''); setError(await onComplete(event.sessionId, !event.completed) || '')
         }}>{busy ? 'Saving…' : event.completed ? 'Mark unfinished' : 'Mark completed'}</button>}

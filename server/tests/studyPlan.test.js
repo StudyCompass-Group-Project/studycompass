@@ -113,6 +113,15 @@ test('plan routes preview without writing, apply exact sessions, reject stale/re
     assert.deepEqual(database.sessions, unchangedPlan);
     database.blocks[0].buffer_before_minutes = 0;
 
+    for (const change of [{ title: 'Renamed final' }, { completed: true }, { estimated_hours: 3 }, { due_date: '2026-12-08T16:00:00.000Z' }]) {
+      const oldAssignment = structuredClone(database.assignments[0]), oldSessions = structuredClone(database.sessions);
+      const beforeEdit = await preview();
+      Object.assign(database.assignments[0], change);
+      assert.equal((await call('/apply', { confirmed: true, preview_token: beforeEdit.preview_token })).status, 409);
+      assert.deepEqual(database.sessions, oldSessions, 'an assignment edit invalidates the preview without replacing saved sessions');
+      database.assignments[0] = oldAssignment;
+    }
+
     const stale = await preview(); database.blocks[0].end_time = '2026-12-07T18:30:00.000Z';
     assert.equal((await call('/apply', { confirmed: true, preview_token: stale.preview_token })).status, 409);
     assert.equal(database.sessions.length, 3);

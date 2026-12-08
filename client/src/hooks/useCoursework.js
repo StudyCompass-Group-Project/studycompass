@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { courseworkApi } from '../services/courseworkApi.js'
 import { studyPlanApi } from '../services/studyPlanApi.js'
+import { assignmentApi } from '../services/assignmentApi.js'
+import { assignmentSnapshot } from '../utils/assignments.js'
 
 const empty = { courses: [], assignments: [], records: [], events: [], pending: [], syllabi: [], sessions: [], studyEvents: [] }
 const idle = { pendingSave: false, generating: false, preview: null, planError: '', message: '', needsReload: false, error: '' }
@@ -40,7 +42,7 @@ export default function useCoursework(userId, timeZone, enabled, onSessionExpire
     const error = unavailable()
     if (error) return error
     working.current = true
-    setState(current => ({ ...current, pendingSave: true, error: '', planError: '', message: '' }))
+    setState(current => ({ ...current, pendingSave: true, error: '', planError: '', message: '', preview: null }))
     try {
       const { verify, message = '' } = await action()
       const data = await courseworkApi.load(userId, timeZone)
@@ -73,6 +75,27 @@ export default function useCoursework(userId, timeZone, enabled, onSessionExpire
     return write(async () => {
       await studyPlanApi.completeSession(userId, timeZone, id, completed)
       return { verify: data => data.sessions.some(row => row.id === id && row.completed === completed) }
+    })
+  }
+  function assignmentResult(result, message) {
+    const { assignment, removed } = result
+    return { verify: data => data.assignments.some(row => row.id === assignment.id &&
+      JSON.stringify(assignmentSnapshot(row)) === JSON.stringify(assignmentSnapshot(assignment))) && removed.every(id => !data.sessions.some(row => row.id === id)),
+      message: `${message}${removed.length ? ` ${removed.length} upcoming generated study sessions removed.` : ''}` }
+  }
+  function saveAssignment(values, original, removeFuture) {
+    return write(async () => assignmentResult(await assignmentApi.save(userId, timeZone, values, original, removeFuture),
+      original ? 'Assignment updated. Review your study plan if its deadline or estimate changed.' : 'Assignment added. Open the planner to schedule its study time.'))
+  }
+  function completeAssignment(original, completed, removeFuture) {
+    return write(async () => assignmentResult(await assignmentApi.complete(userId, timeZone, original, completed, removeFuture),
+      completed ? 'Assignment marked completed.' : 'Assignment reopened. It is eligible for planning again.'))
+  }
+  function deleteAssignment(original, confirmed, removeFuture) {
+    return write(async () => {
+      const { removed } = await assignmentApi.remove(userId, timeZone, original, confirmed, removeFuture)
+      return { verify: data => !data.assignments.some(row => row.id === original.id) && removed.every(id => !data.sessions.some(row => row.id === id)),
+        message: `Assignment deleted.${removed.length ? ` ${removed.length} upcoming generated study sessions removed.` : ''} Retained study sessions remain on your calendar.` }
     })
   }
   function applyPlan(confirmed) {
@@ -121,5 +144,5 @@ export default function useCoursework(userId, timeZone, enabled, onSessionExpire
 
   const current = state.timeZone === timeZone
   return { ...(current ? state : { ...empty, ...idle, loaded: false, loading: true, version: state.version }),
-    approve, reload, saveEstimate, previewPlan, applyPlan, completeSession, cancelPreview, discardPreview }
+    approve, reload, saveEstimate, saveAssignment, completeAssignment, deleteAssignment, previewPlan, applyPlan, completeSession, cancelPreview, discardPreview }
 }

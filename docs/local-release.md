@@ -6,8 +6,11 @@ This checkpoint combines the team's server and onboarding work. Authentication,
 study availability, approved syllabus reviews, courses, assignment deadlines, and
 study sessions now use the existing backend and Neon database. The calendar and
 course cards read saved records. The study planner previews sessions, saves the
-approved proposal, and supports session completion. Assignment management and
-settings still need further integration. This is not yet the complete release.
+approved proposal, and supports session completion. Assignment creation, editing,
+completion, reopening, and confirmed deletion are now available from Courses and
+the calendar. The official release tag waits for the complete laptop workflow check.
+External calendar sync, advanced dependency scheduling, and visual extraction are
+deferred. General Settings preferences remain visibly labeled previews.
 
 ## Run locally
 
@@ -154,11 +157,53 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
   Earlier non-manual coursework also displays from these real endpoints.
 - My Courses shows saved courses and real deadline counts. Search, work-status
   filters, course details, and **View on calendar** work with these records.
-  Study-time estimates are editable in Study Plan. Other assignment editing and
-  assignment-completion controls are later milestones.
+  Study-time estimates are editable in Study Plan and in the shared assignment
+  editor. Course cards provide Add assignment and an expandable All assignments
+  list, including completed work that can be reopened.
 - Earlier approved tab-local previews are kept under **Earlier local preview**
   on the upload page. Choose **Review & save**, review the fields and cutoffs, and
   approve to save one to the account. They are not silently migrated or deleted.
+
+## Assignment controls
+
+- **Add assignment** is available on each course card and above the calendar.
+  A saved course is required. Click an assignment title in Courses or a deadline
+  on the calendar to open the same editor. A linked study session also offers
+  **Open assignment**. Completed assignments remain accessible in All assignments.
+- Edit title, description/notes, due date/time, and total estimated study hours.
+  Times use the account's saved zone. New or changed deadlines require an explicit
+  date and time; impossible dates and ambiguous/missing daylight-saving times are
+  rejected. Editing other fields preserves an existing syllabus deadline whose
+  due time was unspecified, including its original planning cutoff.
+- The editor uses the team's existing POST/PATCH/DELETE assignment routes.
+  Every write checks the signed-in account and time zone, reloads persisted
+  coursework, and verifies the result before reporting success. Pending actions
+  disable repeat submissions. An uncertain response requires reload, not a retry
+  that might duplicate an assignment.
+- PATCH and DELETE send the original editable fields. The server locks the
+  account and assignment in a transaction and rejects stale editors with 409.
+  Older API callers may omit this snapshot. Course ownership is still required.
+- Completion updates course progress and excludes the assignment from new plan
+  previews. Reopening makes it eligible again. Neither operation invents study
+  sessions or discards completed study history.
+- Complete and delete open a confirmation view. The optional cleanup removes only
+  this account's future, unfinished, automatically generated sessions linked to
+  this assignment. The choice defaults on when eligible sessions are displayed;
+  uncheck it to keep them. The same choice is available when editing an assignment
+  with linked sessions. Exact eligible times are listed for review. The server
+  checks eligibility again at deletion time, keeping sessions that have started.
+- Cleanup and the assignment change commit together or roll back together.
+  Manual, completed, past, and already-started sessions are retained. On assignment
+  deletion the existing foreign key detaches retained sessions, so they stay as
+  standalone study time/history. Assignment deletion itself cannot be undone.
+- Saved sessions are not automatically moved by a deadline edit. The calendar
+  flags unfinished sessions that now end after the due time, or whose assignment
+  is completed. Remove eligible generated sessions from the editor and preview a
+  fresh plan as needed. Assignment writes discard the open client preview, and
+  server checks reject older signed previews after assignment changes.
+- Existing assignments stay in their current course in this editor. Course
+  editing/deletion and direct editing of study-session times are outside this
+  checkpoint. No new database migration or dependency is needed for these controls.
 
 ## Saved study plans
 
@@ -217,8 +262,8 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
 | `#/onboarding-study-availability` | Load, add, edit, and remove account-backed blocked time |
 | `#/syllabus-upload` | Select a file, start manual/sample review, or resume a pending review |
 | `#/syllabus-review` | Edit course details and deadlines, then explicitly approve to the account |
-| `#/calendar-dashboard` | Saved availability, deadlines, and study sessions; session completion |
-| `#/courses` | Real course cards, deadline counts, search, filters, and calendar navigation |
+| `#/calendar-dashboard` | Saved availability/deadlines/sessions; assignment editor and session completion |
+| `#/courses` | Course cards, progress, search/filters, assignment controls, and calendar navigation |
 | `#/study-plan` | Save study-time estimates, preview a plan, inspect coverage/replacements, and approve |
 | `#/settings` | Real signed-in identity; preference controls remain unsaved previews |
 
@@ -272,9 +317,9 @@ time. Cross-account and other-browser checks are still useful release checks.
    approval, expect at least one applied syllabus and syllabus.done=true. The plan
    step remains incomplete until at least one study session is saved.
 
-These checks save real records in Neon. This checkpoint adds no database reset or
-automatic migration. Review editing is available before approval; editing or
-deleting saved coursework through the UI is not part of this checkpoint.
+These checks save real records in Neon. There is no database reset or automatic
+migration. Review editing is available before approval; saved assignments can now
+be edited or deleted through the shared editor.
 
 The user confirmed approved syllabus, course, and deadline persistence after
 refresh and signing out/in before this planning milestone began.
@@ -321,6 +366,67 @@ refresh and signing out/in before this planning milestone began.
 5. Generate a preview, change only a buffer in another tab, then try saving the
    old preview. It must be rejected without changing the saved plan.
 
+## Laptop check: assignment controls
+
+1. Pull the branch and restart both processes. Keep the working `.env` and the
+   buffer migration already applied. This assignment checkpoint adds no migration.
+2. In **My Courses**, choose **Add assignment** on a saved course. Create
+   `Demo assignment` with a due date a few days ahead, a known time, notes, and
+   a 2-hour estimate. Confirm the new count and calendar deadline. Refresh.
+3. Open it from Courses and change the title, notes, and estimate. Save, refresh,
+   and reopen it. The saved values must match. Try a blank title: it must stay
+   in the editor with a validation message and leave the saved record unchanged.
+4. Open the deadline from the calendar. Check **Change the due date or time**,
+   choose a different future time, and save. The calendar should open the new
+   deadline's week. Verify the account zone and refresh. For an existing date-only
+   syllabus deadline, editing just its notes must preserve its unspecified time.
+5. Generate and save study sessions for the demo assignment. Open its editor,
+   choose **Mark completed**, review the cleanup list, and confirm. The course
+   progress must update and the selected eligible generated sessions must vanish.
+   Completed/manual/already-started sessions must remain. A new preview must omit
+   the completed assignment.
+6. In **All assignments**, open the completed entry and choose **Mark unfinished**.
+   It must return to unfinished work and become eligible for planning. Regenerate
+   if needed; reopening alone must not create sessions.
+7. Open **Delete assignment**, then **Back to editor** without confirming: the
+   assignment must remain. Repeat and confirm deletion, choosing whether to remove
+   eligible generated sessions. The deadline and count must update; retained study
+   sessions must stay visible. Refresh and sign out/in to confirm persistence.
+8. Open one remaining assignment in two tabs. Save a title change in tab A, then
+   try saving a different edit from tab B's old editor. It must require reload
+   rather than overwrite A. Also try saving an old plan preview after an assignment
+   edit; it must be rejected without replacing saved sessions.
+9. Check a second account for isolation. Stop the backend before an edit and
+   verify that the UI does not claim success. Restart, reload saved coursework,
+   and check the stored result before making another change.
+
+## Complete workflow and demo recording
+
+Use one demo account and realistic upcoming deadlines. Keep a second account for
+isolation checks. The sample syllabus may contain old dates; edit them during
+review or use a manual syllabus with deadlines within the planner's selected range.
+
+1. Start both processes and check `/api/health` through localhost:5173.
+2. Sign in; show the saved account time zone and a blocked commitment with buffers.
+3. Select a syllabus, enter/review its course and deadlines, and approve it.
+   Explain that automatic visual extraction is deferred in this local release.
+4. Open Courses, add an assignment, and edit its notes and estimate. Open the same
+   deadline from the calendar and change its due time.
+5. Preview a study plan, show that commitments and buffers are respected, inspect
+   any unscheduled work, and explicitly save it. Verify persistence after refresh.
+6. Mark a study session complete. Complete an assignment with the cleanup choice
+   visible, show course progress, then reopen it. Delete only a disposable demo
+   assignment, showing the confirmation step.
+7. Sign out and sign back in to demonstrate that coursework and sessions persist.
+8. Complete the cancellation, replacement, stale-preview, and second-account
+   checks above before recording. Save the exact tested commit hash with
+   `git rev-parse HEAD`. Fix failures before preparing the final release tag.
+
+Record one clean pass after these checks. Keep the already-saved plan available
+if the live Gemini request fails; make clear when showing that saved plan. Freeze
+feature work for the recording, then publish the tested commit with release notes,
+run instructions, and the deferred features listed above.
+
 ## Verification
 
 From `client`:
@@ -337,12 +443,15 @@ From `server`:
 npm test
 ```
 
-All 99 frontend tests pass in UTC and America/Los_Angeles. The 22 backend tests
+All 114 frontend tests pass in UTC and America/Los_Angeles. The 26 backend tests
 cover availability, daylight-saving recurrence, syllabus approval, planner constraints,
 coverage, ownership, preview signatures/expiry, unchanged previews, replay rejection,
 and transactional rollback. Buffer regressions cover separate API fields,
 zero defaults, validation, exact adjacent endpoints, midnight/week/year crossings,
 overlap merging, DST elapsed minutes, and rejection of stale buffer-only previews.
+Assignment regressions cover create/edit/complete/reopen/delete, account ownership,
+stale editors, explicit due times, selective session cleanup and rollback,
+read-back persistence, and invalidation of plan previews after assignment changes.
 Service tests use controlled responses and route tests
 stub the database and Gemini. No live Neon writes or live provider calls were made.
 The tests check lock-query construction, not concurrency against a real PostgreSQL
@@ -355,17 +464,18 @@ The user verified sign-in, refresh persistence, and sign-out in their browser.
 Health, registration, /me, and onboarding status also succeeded against their
 local backend and Neon. The user also confirmed availability time-zone setup,
 editing, deleting, and refreshing, plus saved syllabus/course/deadline persistence
-after refresh and sign-out/in. The user confirmed successful plan generation.
-Planner save/completion/replacement and the new buffers still need the laptop
-checks above.
+after refresh and sign-out/in. The user confirmed successful plan generation and
+that the transition buffers work. Planner save/completion/replacement, the new
+assignment controls, and the complete workflow still need the laptop checks above.
 Automated browser interaction was previously blocked by an automatic approval review
 usage limit; no visual QA of this checkpoint is claimed.
 
 ## Next milestone
 
-After the planner passes live checks, finish assignment controls, session editing,
-and settings integration. Project-step/dependency features and external calendar
-sync still need to be audited against the release scope and the existing routes.
-Visual extraction remains outside the current release scope. Reconcile the
-checked-in schema with the working database separately before documenting a
-fresh database installation.
+Run the complete workflow on the demo laptop, fix any release-blocking failures,
+record the demo, then tag the tested commit and publish the official release with
+the README run instructions. Do not add calendar sync or advanced dependency
+scheduling to this release. Visual extraction, general Settings integration, course
+editing/deletion, and direct study-session editing remain deferred. Reconcile the
+checked-in schema with the working database separately before documenting a fresh
+database installation.

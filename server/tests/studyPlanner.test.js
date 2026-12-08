@@ -91,3 +91,10 @@ test('planner validates horizon and session limits and refuses elapsed preview s
   assert.equal(checked.sessions.length, 0);
   assert.equal(checked.coverage[0].remaining_minutes, 60);
 });
+
+test('completed assignments leave planner eligibility and reopened work returns with the saved estimate', () => {
+  const data = state(); data.assignments[0].completed = true;
+  assert.equal(planningContext(data, opts, now).work.some(a => a.assignment_id === 1), false);
+  data.assignments[0].completed = false; data.assignments[0].estimated_hours = 3;
+  assert.equal(planningContext(data, opts, now).work.find(a => a.assignment_id === 1).estimated_hours, 3);
+});

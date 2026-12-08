@@ -86,6 +86,18 @@ test('pending reviews recover separately and never populate the calendar', () =>
   assert.equal(result.pending[0].reviewTimeZone, zone)
 })
 
+test('an assignment moved by another client belongs only to its current course', () => {
+  const data = input()
+  data.courses.push({ id: 4, name: 'Networking', code: 'COMP 429' })
+  data.assignments[0].course_id = 4
+  const result = courseworkFromApi(data, zone)
+  assert.equal(result.events.length, 1)
+  assert.equal(result.events[0].courseId, 4)
+  assert.match(result.events[0].course, /Networking/)
+  assert.deepEqual(result.records[0].deadlines, [])
+  assert.doesNotMatch(result.events[0].description, /course.pdf/)
+})
+
 test('existing non-manual assignments still render and malformed results do not become an empty schedule', () => {
   const data = input(); data.syllabi = []
   assert.equal(courseworkFromApi(data, zone).events[0].start, '20:00')

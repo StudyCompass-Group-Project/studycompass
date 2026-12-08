@@ -7,6 +7,7 @@ import SyllabusManualReview from './pages/SyllabusManualReview.jsx'
 import Courses from './pages/courses.jsx'
 import StudyCompassSettings from './pages/StudyCompassSettings.jsx'
 import StudyPlan from './pages/StudyPlan.jsx'
+import AssignmentEditor from './components/assignments/AssignmentEditor.jsx'
 import { readAvailability } from './utils/availability.js'
 import { emptySyllabusState, readSyllabusState, writeSyllabusState } from './utils/syllabus.js'
 import { authApi } from './services/authApi.js'
@@ -104,8 +105,27 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   const entryRoute = initialWorkspaceRoute('', availability, { draft, courses: coursework.courses })
   const [selectedCourse, setSelectedCourse] = useState('all')
   const [calendarStart, setCalendarStart] = useState(null)
+  const [calendarRevision, setCalendarRevision] = useState(0)
+  const [assignmentEditor, setAssignmentEditor] = useState(null)
   const [requestedRoute, setRoute] = useState(() => workspaceRoutes.includes(routeFromHash()) ? routeFromHash() : null)
   const route = requestedRoute ?? entryRoute
+  const assignmentBusy = logoutPending || availability.pending || coursework.pendingSave || coursework.loading || coursework.needsReload || !coursework.loaded || Boolean(coursework.error)
+
+  function editAssignment(id) {
+    if (assignmentBusy) return
+    const assignment = coursework.assignments.find(item => item.id === id)
+    if (assignment) setAssignmentEditor({ assignment, event: coursework.events.find(item => item.assignmentId === id) })
+  }
+  function addAssignment(courseId) {
+    if (!assignmentBusy && coursework.courses.length) setAssignmentEditor({ courseId })
+  }
+  async function saveAssignment(values, original, removeFuture) {
+    const error = await coursework.saveAssignment(values, original, removeFuture)
+    if (!error && route === 'calendar-dashboard' && (!original || values.changeDeadline)) {
+      setCalendarStart(values.dueDate); setSelectedCourse('all'); setCalendarRevision(value => value + 1)
+    }
+    return error
+  }
 
   useEffect(() => {
     const handleRoute = () => {
@@ -177,6 +197,12 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
 
   return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError, operationPending: availability.pending || coursework.pendingSave }}>
     {renderPage()}
+    {assignmentEditor && <AssignmentEditor key={assignmentEditor.assignment?.id ?? 'new'} {...assignmentEditor}
+      courses={coursework.courses} sessions={coursework.sessions} timeZone={availability.timeZone}
+      busy={logoutPending || availability.pending || coursework.pendingSave || coursework.loading}
+      needsReload={coursework.needsReload} onReload={coursework.reload}
+      onSave={saveAssignment} onComplete={coursework.completeAssignment} onDelete={coursework.deleteAssignment}
+      onClose={() => setAssignmentEditor(null)} />}
   </SessionContext.Provider>
 
   function renderPage() {
@@ -190,6 +216,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
     </div></main>
     if (route === 'courses') return <Courses courses={coursework.courses} events={coursework.events}
       loading={coursework.loading} error={coursework.error} onReload={coursework.reload}
+      onAddAssignment={addAssignment} onEditAssignment={editAssignment} assignmentBusy={assignmentBusy} message={coursework.message}
       timeZone={availability.timeZone} onViewCourse={course => { setSelectedCourse(courseLabel(course)); setCalendarStart(null); window.location.hash = '/calendar-dashboard' }} />
     if (route === 'settings') return <StudyCompassSettings />
     if (route === 'study-plan') return <StudyPlan data={coursework} timeZone={availability.timeZone}
@@ -200,12 +227,15 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
       const today = localDateTime(new Date(), availability.timeZone).date
       return (
         <CalendarDashboard
+          key={calendarRevision}
           events={events}
           reviewedCourses={coursework.records}
           initialDate={calendarStart || events.filter(event => !event.completed && event.date >= today && (selectedCourse === 'all' || event.course === selectedCourse)).map(event => event.date).sort()[0]}
           initialCourse={selectedCourse}
           planMessage={coursework.message}
           onCompleteSession={coursework.completeSession}
+          onEditAssignment={editAssignment} onAddAssignment={() => addAssignment()}
+          canAddAssignment={coursework.courses.length > 0} assignmentBusy={assignmentBusy}
           sessionBusy={coursework.pendingSave || coursework.needsReload || coursework.loading || availability.pending || logoutPending}
           syllabusEnabled
           availability={availability.blocks}
