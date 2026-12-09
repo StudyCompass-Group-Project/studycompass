@@ -1119,7 +1119,7 @@
   color: #52525b;
   font-size: 12px;
 }
-.sc-dashboard .sc-availability-notice a { color: #111; text-decoration: underline; text-underline-offset: 3px; }
+.sc-dashboard .sc-availability-notice a:not(.sc-button) { color: #111; text-decoration: underline; text-underline-offset: 3px; }
 .sc-dashboard .sc-availability-conflict { color: #a41313; border-color: #e5b3b3; }
 .sc-syllabus-summary {
   margin-bottom: 22px;
