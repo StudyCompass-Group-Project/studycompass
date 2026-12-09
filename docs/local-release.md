@@ -10,7 +10,9 @@ approved proposal, and supports session completion. Assignment creation, editing
 completion, reopening, and confirmed deletion are now available from Courses and
 the calendar. The official release tag waits for the complete laptop workflow check.
 External calendar sync, advanced dependency scheduling, and visual extraction are
-deferred. General Settings preferences remain visibly labeled previews.
+deferred. Settings now saves profile edits and links to availability. Theme
+switching, notifications, calendar integrations, and additional account controls
+are clearly marked as coming soon.
 
 ## Run locally
 
@@ -265,10 +267,58 @@ unavailable. A PowerShell `-WebSession` does not sign the browser in.
 | `#/calendar-dashboard` | Saved availability/deadlines/sessions; assignment editor and session completion |
 | `#/courses` | Course cards, progress, search/filters, assignment controls, and calendar navigation |
 | `#/study-plan` | Save study-time estimates, preview a plan, inspect coverage/replacements, and approve |
-| `#/settings` | Real signed-in identity; preference controls remain unsaved previews |
+| `#/settings` | Saved username/email editing, account time zone, availability shortcut, help, and labeled future features |
 
 Entry routing uses saved availability, pending/local drafts, and saved courses.
 The separate onboarding status endpoint derives progress from these database rows.
+
+## Settings
+
+- Account details load from the team's existing `GET /api/settings` route.
+  **Save profile** uses `PATCH /api/settings/profile`, sending only changed
+  username/email fields. Email is trimmed and normalized to lowercase; the
+  backend still checks validity and duplicate names/addresses.
+- A confirmed save updates the shared signed-in identity without remounting
+  coursework or discarding an in-progress syllabus draft. Refresh and sign-in
+  restore the updated identity from the existing authentication routes.
+- The client checks the signed-in account before writing and detects edits to
+  the same fields already visible in another tab. This preflight check is not
+  an atomic server-side concurrency lock. An expired/switched account returns to
+  sign-in. Duplicate-name errors keep the form editable; an uncertain network or
+  server result requires **Reload saved profile** before further edits.
+- Sign-out and other workspace saves are disabled during a profile write. The
+  shared save handler survives page navigation, so a completed edit still updates
+  the account identity if the user leaves Settings while the request is pending.
+- The time zone comes from the same saved availability state used by the calendar
+  and planner. **Edit availability** opens the existing blocked-time/buffer page;
+  Settings does not reinterpret existing commitments or move saved study sessions.
+- Light is the current appearance. Dark/system themes, notifications, external
+  calendar sync, password changes, and two-factor authentication controls are
+  coming soon. No notification settings are saved or reminders sent. There are
+  no sample connected calendars, GPA, student IDs, storage figures, or enabled-2FA
+  claims. The demo badge does not claim an official release has been published.
+- No database migration, new dependency, or environment change is needed for
+  this Settings update.
+
+## Laptop check: Settings
+
+1. Open Settings and confirm your real username, email, and saved time zone.
+   Verify the help links and **Edit availability** go to the existing pages.
+2. On a test account, edit the username and save. The header, sidebar, and account
+   card should update immediately. Navigate to Courses and back; refresh and
+   confirm the change remains. Coursework and availability must remain intact.
+3. Edit the email, save, sign out, and sign in using the new email. Use the new
+   username as well if testing both login identifiers. Keep the original values
+   if you want to restore the test account afterward.
+4. Try an invalid email/username and a username already used by another test
+   account. Expect a useful error, preserved form values, and no success notice.
+   **Cancel edits** should restore the last confirmed profile.
+5. Stop the backend before saving a different valid username. Expect an error
+   and no success notice. Restart the backend and reload the saved profile to
+   confirm the actual values before editing again.
+6. Confirm the unfinished theme/reminder controls are disabled and each calendar
+   says **Not connected · Coming soon**. These controls must not imply that themes,
+   reminders, or sync are active. Check the page at a narrow/mobile width too.
 
 ## Check on the laptop
 

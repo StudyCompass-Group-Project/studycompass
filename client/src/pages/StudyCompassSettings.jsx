@@ -1,640 +1,248 @@
-import { useEffect, useState } from 'react';
-import SessionControls from '../components/auth/SessionControls.jsx';
-import { useSession } from '../components/auth/SessionContext.jsx';
-import WorkspaceNavigation from '../components/navigation/WorkspaceNavigation.jsx';
+import { useEffect, useRef, useState } from 'react'
+import SessionControls from '../components/auth/SessionControls.jsx'
+import { useSession } from '../components/auth/SessionContext.jsx'
+import WorkspaceNavigation from '../components/navigation/WorkspaceNavigation.jsx'
+import Icon from '../components/calendar/Icon.jsx'
+import { profileInput, settingsApi } from '../services/settingsApi.js'
 
-export default function SettingsDashboard() {
-  const { user } = useSession();
-  const initials = [...user.username].slice(0, 2).join('').toUpperCase();
-  useEffect(() => {
-    document.title = 'StudyCompass | Settings';
-    document.getElementById('settings-heading')?.focus();
-  }, []);
-  const [autoExport, setAutoExport] = useState(true);
-  const [urgentAlerts, setUrgentAlerts] = useState(true);
-  const [activeTheme, setActiveTheme] = useState('light');
-  const [activeTone, setActiveTone] = useState('pure-white');
+const actionClass = 'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
+const inputClass = 'mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 disabled:bg-gray-50 aria-invalid:border-red-600'
+const repository = 'https://github.com/StudyCompass-Group-Project/studycompass'
 
-  return (
-    <div className="bg-[#f9f9fa] font-['Inter'] text-[0.875rem] leading-[1.375rem] text-[#1a1c1d] antialiased min-h-screen">
-      {/* Sidebar Navigation */}
-      <aside className="fixed left-0 top-0 bottom-0 w-72 bg-[#ffffff] z-50 hidden lg:flex flex-col justify-between py-[1.5rem] px-[1rem] shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-        <div className="flex flex-col gap-[1.5rem]">
-          {/* Logo & Branding */}
-          <div className="flex items-center gap-[0.5rem] px-[0.5rem]">
-            <img
-              alt="StudyCompass Logo"
-              className="h-8 w-auto object-contain"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1XXCovpfMLAGpqyqDTvrxSmPTeoxMRf_CIQc3TH6kgTf8112HlP_cv6EyEP91yc8tRtxMN0wXkCjwwpc2KzbrpUMxGEAjwsLFqZJooeACd6B-0K5a7wDl5JDcRb69pBhMYzIKusd6Kb49KxgUnH16uunnRangt7NIh0wPPPVyA4_2H7Ix3eg53JaSXCyF7iG5ayEiNK7HkknRJDTmUrQFt8lXhOO9EF9omE_rY7_o3xoeF10vWNAYogSf8"
-            />
-            <div className="flex flex-col">
-              <span className="font-semibold text-[1rem] leading-none tracking-tight text-[#1a1c1d]">
-                StudyCompass
-              </span>
-              <span className="text-[0.75rem] leading-4 tracking-wider text-[#5f5e61] uppercase mt-[0.25rem]">
-                Academic OS
-              </span>
-            </div>
-          </div>
+function ComingSoon() {
+  return <span className="shrink-0 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-medium text-gray-600">Coming soon</span>
+}
 
-          {/* Action Button */}
-          <div className="px-[0.25rem]">
-            <a href="#/syllabus-upload"
-              className="w-full flex items-center justify-center gap-[0.5rem] bg-[#000000] text-[#ffffff] font-medium text-[0.875rem] py-[0.5rem] px-[1rem] rounded-lg hover:bg-[#1c1b1b] hover:text-[#858383] transition-all active:scale-[0.98]"
-            >
-              <span className="material-symbols-outlined text-[1.125rem]">add</span>
-              <span>Upload Syllabus</span>
-            </a>
-          </div>
-
-          {/* Nav Items */}
-          <WorkspaceNavigation current="settings" />
-        </div>
-
-        {/* Sidebar Footer User Info */}
-        <div className="flex flex-col gap-[0.5rem] pt-[1rem] bg-[#ffffff]">
-          <div className="flex items-center justify-between p-[0.5rem] rounded-xl bg-[#f3f3f4]">
-            <div className="flex items-center gap-[0.5rem] min-w-0">
-              <span aria-hidden="true" className="w-8 h-8 rounded-full object-cover shrink-0 flex items-center justify-center bg-gray-100 font-semibold">{initials}</span>
-              <div className="flex flex-col min-w-0">
-                <span className="font-medium text-[0.875rem] text-[#1a1c1d] truncate leading-tight">
-                  {user.username}
-                </span>
-                <span className="text-[0.75rem] leading-4 text-[#5f5e61] truncate">
-                  Signed-in account
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center">
-              <button
-                className="p-[0.25rem] text-[#444748] hover:text-[#1a1c1d] hover:bg-[#eeeeef] rounded transition-colors"
-                title="Help & System"
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[1.125rem]">help_outline</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="lg:pl-72">
-        {/* Header Bar */}
-        <header className="sticky top-0 min-h-16 flex-wrap py-3 bg-[#f9f9fa]/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between gap-4 px-4 md:px-8">
-          <div className="flex items-center gap-[1rem] flex-1 min-w-[180px] max-w-lg">
-            <div className="relative w-full">
-              <span className="material-symbols-outlined absolute left-[1rem] top-1/2 -translate-y-1/2 text-[#444748] text-[1.125rem]">
-                search
-              </span>
-              <input
-                className="w-full bg-[#ffffff] pl-10 pr-[1rem] py-[0.25rem] h-10 rounded-lg text-[0.75rem] font-normal text-[#1a1c1d] placeholder:text-[#5f5e61] focus:outline-none ring-1 ring-[#c4c7c7] focus:ring-[#000000] transition-all"
-                placeholder="Search syllabi, assignments, exam dates..."
-                type="text"
-              />
-            </div>
-          </div>
-          <SessionControls />
-        </header>
-        <WorkspaceNavigation current="settings" mobile />
-
-        {/* Page Container */}
-        <main className="relative bg-[#f9f9fa] min-h-screen w-full px-4 py-6 md:px-8 md:py-10">
-          <div className="flex flex-col w-full">
-            <p className="mb-6 rounded-lg border border-gray-200 bg-white p-4 text-gray-600">
-              Settings preview. Changes are not saved, and calendar sync is not connected.
-            </p>
-            {/* Page Header Banner */}
-            <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-[1rem] mb-[2.5rem] pb-[1.5rem] bg-[#f3f3f4]/40 p-[1.5rem] rounded-xl">
-              <div className="flex flex-col gap-[0.25rem] max-w-2xl">
-                <div className="flex items-center gap-[0.25rem] text-[#5f5e61] text-[0.75rem] uppercase tracking-widest">
-                  <span className="material-symbols-outlined text-[1rem]">tune</span>
-                  <span>Preferences • System 02</span>
-                </div>
-                <h1 id="settings-heading" tabIndex={-1} className="font-bold text-[2.25rem] leading-none text-[#1a1c1d] tracking-tight">
-                  Account Settings &amp; Integrations
-                </h1>
-                <p className="text-[0.875rem] text-[#5f5e61] mt-[0.25rem]">
-                  Manage calendar synchronization, appearance customization, and academic notification rules.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-[0.5rem] shrink-0">
-                <div className="flex items-center gap-[0.25rem] px-[1rem] py-[0.25rem] rounded-full bg-[#eeeeef] text-[#5f5e61] text-[0.75rem]">
-                  <span className="w-2 h-2 rounded-full bg-[#000000] animate-pulse"></span>
-                  <span>Calendar sync: not connected</span>
-                </div>
-                <button
-                  className="flex items-center gap-[0.25rem] bg-[#000000] text-[#ffffff] px-[1rem] py-[0.25rem] rounded-lg font-medium text-[0.875rem] hover:bg-[#1c1b1b] transition-all active:scale-[0.98]"
-                  type="button"
-                >
-                  <span className="material-symbols-outlined text-[1.125rem]">save</span>
-                  <span>Save Changes</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Main 2-Column Grid Layout */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-[1.5rem]">
-              {/* Left Column (5 Cols) */}
-              <div className="lg:col-span-5 flex flex-col gap-[1.5rem]">
-                {/* Student Profile Card */}
-                <section className="bg-[#ffffff] rounded-xl p-[1.5rem] shadow-sm flex flex-col gap-[1.5rem] relative overflow-hidden">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-[1rem]">
-                      <div className="relative">
-                        <span aria-hidden="true" className="w-20 h-20 rounded-xl object-cover grayscale contrast-125 bg-[#e8e8e9] flex items-center justify-center bg-gray-100 font-semibold">{initials}</span>
-                        <button
-                          className="absolute -bottom-1 -right-1 bg-[#000000] text-[#ffffff] p-1 rounded-md hover:bg-[#1c1b1b] transition-colors"
-                          title="Update avatar"
-                          type="button"
-                        >
-                          <span className="material-symbols-outlined text-[0.875rem]">photo_camera</span>
-                        </button>
-                      </div>
-                      <div className="flex flex-col min-w-0">
-                        <div className="flex items-center gap-[0.25rem] flex-wrap">
-                          <h2 className="font-semibold break-all text-[1.25rem] text-[#1a1c1d]">{user.username}</h2>
-                        </div>
-                        <span className="text-[0.75rem] text-[#5f5e61] truncate">
-                          {user.email}
-                        </span>
-                        <div className="flex items-center gap-[0.25rem] mt-[0.25rem]">
-                          <span className="px-[0.25rem] py-0.5 rounded bg-[#eeeeef] text-[#1a1c1d] text-[0.75rem]">
-                            StudyCompass
-                          </span>
-                          <span className="px-[0.25rem] py-0.5 rounded bg-[#eeeeef] text-[#1a1c1d] text-[0.75rem]">
-                            Account
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      className="p-[0.25rem] rounded-lg text-[#5f5e61] hover:text-[#1a1c1d] hover:bg-[#eeeeef] transition-colors"
-                      type="button"
-                    >
-                      <span className="material-symbols-outlined text-[1.25rem]">edit</span>
-                    </button>
-                  </div>
-
-                  <div className="p-[1rem] rounded-lg bg-[#f3f3f4] flex flex-col gap-[0.25rem]">
-                    <span className="text-[0.75rem] text-[#5f5e61] uppercase tracking-wider">
-                      Affiliation
-                    </span>
-                    <p className="font-semibold text-[1rem] text-[#1a1c1d] leading-snug">
-                      Coursework and preferences below are previews.
-                    </p>
-                    <div className="flex items-center gap-[0.5rem] mt-[0.25rem] text-[#5f5e61] text-[0.75rem]">
-                      <span className="flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[1rem]">badge</span> ID: #CS-89021
-                      </span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[1rem]">grade</span> GPA: 3.92
-                      </span>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Calendar Integrations Panel */}
-                <section className="bg-[#ffffff] rounded-xl p-[1.5rem] shadow-sm flex flex-col gap-[1.5rem]">
-                  <div className="flex items-center justify-between">
-                    <div className="flex flex-col">
-                      <h2 className="font-semibold text-[1rem] text-[#1a1c1d]">Calendar Integrations</h2>
-                      <span className="text-[0.75rem] text-[#5f5e61]">
-                        Synchronize course timelines and exam alerts
-                      </span>
-                    </div>
-                    <span className="text-[0.75rem] px-[0.25rem] py-0.5 rounded bg-[#e8e8e9] text-[#1a1c1d]">
-                      1 Connected
-                    </span>
-                  </div>
-
-                  {/* Provider 1: Google Calendar (Connected) */}
-                  <div className="p-[1rem] rounded-xl bg-[#f3f3f4] flex flex-col gap-[0.5rem]">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-[0.5rem]">
-                        <div className="w-9 h-9 rounded-lg bg-[#ffffff] flex items-center justify-center text-[#1a1c1d] shadow-sm">
-                          <span className="material-symbols-outlined text-[1.25rem]">event_available</span>
-                        </div>
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-[0.25rem]">
-                            <span className="font-semibold text-[1rem] text-[#1a1c1d]">Google Calendar</span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e2e2e3] text-[#1a1c1d] text-[0.75rem]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#000000]"></span>
-                              CONNECTED
-                            </span>
-                          </div>
-                          <span className="text-[0.75rem] text-[#5f5e61]">
-                            Syncs 2-ways automatically • Updated 4m ago
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between pt-[0.25rem]">
-                      <button
-                        className="text-[#1a1c1d] hover:underline font-semibold text-[0.75rem] flex items-center gap-1"
-                        type="button"
-                      >
-                        <span>Manage Calendars</span>
-                        <span className="material-symbols-outlined text-[1rem]">arrow_forward</span>
-                      </button>
-                      <button className="text-[#ba1a1a] font-semibold text-[0.75rem] hover:underline" type="button">
-                        Disconnect
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Provider 2: Apple Calendar */}
-                  <div className="p-[1rem] rounded-xl bg-[#ffffff] shadow-[0_0_0_1px_rgba(0,0,0,0.06)] flex items-center justify-between">
-                    <div className="flex items-center gap-[0.5rem]">
-                      <div className="w-9 h-9 rounded-lg bg-[#f3f3f4] flex items-center justify-center text-[#5f5e61]">
-                        <span className="material-symbols-outlined text-[1.25rem]">today</span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-[1rem] text-[#1a1c1d]">Apple Calendar (iCal)</span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">Export direct subscription link</span>
-                      </div>
-                    </div>
-                    <button
-                      className="px-[1rem] py-1.5 rounded-lg bg-[#eeeeef] text-[#1a1c1d] font-semibold text-[0.75rem] hover:bg-[#e8e8e9] transition-colors"
-                      type="button"
-                    >
-                      Connect
-                    </button>
-                  </div>
-
-                  {/* Provider 3: Outlook Calendar */}
-                  <div className="p-[1rem] rounded-xl bg-[#ffffff] shadow-[0_0_0_1px_rgba(0,0,0,0.06)] flex items-center justify-between">
-                    <div className="flex items-center gap-[0.5rem]">
-                      <div className="w-9 h-9 rounded-lg bg-[#f3f3f4] flex items-center justify-center text-[#5f5e61]">
-                        <span className="material-symbols-outlined text-[1.25rem]">calendar_month</span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-[1rem] text-[#1a1c1d]">Outlook Calendar</span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">Microsoft 365 Exchange sync</span>
-                      </div>
-                    </div>
-                    <button
-                      className="px-[1rem] py-1.5 rounded-lg bg-[#eeeeef] text-[#1a1c1d] font-semibold text-[0.75rem] hover:bg-[#e8e8e9] transition-colors"
-                      type="button"
-                    >
-                      Connect
-                    </button>
-                  </div>
-
-                  {/* Dynamic Toggle Option */}
-                  <div className="pt-[1rem] flex items-start justify-between gap-[1rem] bg-[#f3f3f4]/60 p-[1rem] rounded-lg">
-                    <div className="flex flex-col">
-                      <span className="font-semibold text-[1rem] text-[#1a1c1d]">Auto-export study sessions</span>
-                      <span className="text-[0.75rem] text-[#5f5e61]">
-                        Convert dynamic homework blocks into distinct agenda invites.
-                      </span>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
-                      <input
-                        checked={autoExport}
-                        className="sr-only peer"
-                        onChange={() => setAutoExport(!autoExport)}
-                        type="checkbox"
-                      />
-                      <div className="w-11 h-6 bg-[#e8e8e9] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-[#ffffff] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#ffffff] after:border-[#eeeeef] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#000000]"></div>
-                    </label>
-                  </div>
-                </section>
-
-                {/* Storage Metric */}
-                <section className="p-[1rem] rounded-xl bg-[#ffffff] shadow-sm flex flex-col gap-[0.25rem]">
-                  <div className="flex justify-between items-center text-[#5f5e61] text-[0.75rem]">
-                    <span>PARSED SYLLABI STORAGE</span>
-                    <span>48.2 MB / 500 MB</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#e8e8e9] rounded-full overflow-hidden">
-                    <div className="h-full bg-[#000000] rounded-full w-[10%]"></div>
-                  </div>
-                </section>
-              </div>
-
-              {/* Right Column (7 Cols) */}
-              <div className="lg:col-span-7 flex flex-col gap-[1.5rem]">
-                {/* Appearance & Customization */}
-                <section className="bg-[#ffffff] rounded-xl p-[1.5rem] shadow-sm flex flex-col gap-[1.5rem]">
-                  <div className="flex items-center justify-between pb-[0.5rem] bg-[#ffffff]">
-                    <div className="flex flex-col">
-                      <h2 className="font-semibold text-[1rem] text-[#1a1c1d]">Appearance &amp; Customization</h2>
-                      <span className="text-[0.75rem] text-[#5f5e61]">
-                        Tune typography density and ambient study themes
-                      </span>
-                    </div>
-                    <span className="material-symbols-outlined text-[#5f5e61]">palette</span>
-                  </div>
-
-                  {/* Mode Selector */}
-                  <div className="flex flex-col gap-[0.25rem]">
-                    <span className="text-[0.75rem] text-[#5f5e61] uppercase tracking-wider">
-                      Interface Mode
-                    </span>
-                    <div className="grid grid-cols-3 gap-[0.5rem]">
-                      <button
-                        className={`flex items-center justify-center gap-[0.25rem] p-[1rem] rounded-lg font-medium text-[0.875rem] shadow-sm transition-colors ${
-                          activeTheme === 'light'
-                            ? 'bg-[#000000] text-[#ffffff]'
-                            : 'bg-[#eeeeef] text-[#1a1c1d] hover:bg-[#e8e8e9]'
-                        }`}
-                        onClick={() => setActiveTheme('light')}
-                        type="button"
-                      >
-                        <span className="material-symbols-outlined text-[1.125rem]">light_mode</span>
-                        <span>Light</span>
-                      </button>
-                      <button
-                        className={`flex items-center justify-center gap-[0.25rem] p-[1rem] rounded-lg font-medium text-[0.875rem] transition-colors ${
-                          activeTheme === 'dark'
-                            ? 'bg-[#000000] text-[#ffffff]'
-                            : 'bg-[#eeeeef] text-[#1a1c1d] hover:bg-[#e8e8e9]'
-                        }`}
-                        onClick={() => setActiveTheme('dark')}
-                        type="button"
-                      >
-                        <span className="material-symbols-outlined text-[1.125rem]">dark_mode</span>
-                        <span>Dark</span>
-                      </button>
-                      <button
-                        className={`flex items-center justify-center gap-[0.25rem] p-[1rem] rounded-lg font-medium text-[0.875rem] transition-colors ${
-                          activeTheme === 'system'
-                            ? 'bg-[#000000] text-[#ffffff]'
-                            : 'bg-[#eeeeef] text-[#1a1c1d] hover:bg-[#e8e8e9]'
-                        }`}
-                        onClick={() => setActiveTheme('system')}
-                        type="button"
-                      >
-                        <span className="material-symbols-outlined text-[1.125rem]">desktop_windows</span>
-                        <span>System</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Canvas Tone Selector Swatches */}
-                  <div className="flex flex-col gap-[0.25rem] pt-[0.25rem]">
-                    <span className="text-[0.75rem] text-[#5f5e61] uppercase tracking-wider">
-                      Canvas Workspace Tone
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-[0.5rem]">
-                      {/* Swatch 1: Pure White */}
-                      <button
-                        className={`flex flex-col p-[0.5rem] rounded-lg bg-[#f3f3f4] text-left shadow-sm ${
-                          activeTone === 'pure-white' ? 'ring-2 ring-[#000000]' : 'hover:bg-[#eeeeef]'
-                        }`}
-                        onClick={() => setActiveTone('pure-white')}
-                        type="button"
-                      >
-                        <div className="w-full h-10 rounded bg-[#FFFFFF] shadow-inner mb-[0.25rem] flex items-center justify-center">
-                          {activeTone === 'pure-white' && (
-                            <span className="material-symbols-outlined text-[#000000] text-[1.125rem]">
-                              check
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-medium text-[0.875rem] text-[#1a1c1d] leading-tight">
-                          Pure White
-                        </span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">#FFFFFF</span>
-                      </button>
-
-                      {/* Swatch 2: Warm Paper */}
-                      <button
-                        className={`flex flex-col p-[0.5rem] rounded-lg bg-[#f3f3f4] text-left shadow-sm ${
-                          activeTone === 'warm-paper' ? 'ring-2 ring-[#000000]' : 'hover:bg-[#eeeeef]'
-                        }`}
-                        onClick={() => setActiveTone('warm-paper')}
-                        type="button"
-                      >
-                        <div className="w-full h-10 rounded bg-[#F4F1EA] shadow-inner mb-[0.25rem] flex items-center justify-center">
-                          {activeTone === 'warm-paper' && (
-                            <span className="material-symbols-outlined text-[#000000] text-[1.125rem]">
-                              check
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-medium text-[0.875rem] text-[#1a1c1d] leading-tight">
-                          Warm Paper
-                        </span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">#F4F1EA</span>
-                      </button>
-
-                      {/* Swatch 3: Cool Slate */}
-                      <button
-                        className={`flex flex-col p-[0.5rem] rounded-lg bg-[#f3f3f4] text-left shadow-sm ${
-                          activeTone === 'cool-slate' ? 'ring-2 ring-[#000000]' : 'hover:bg-[#eeeeef]'
-                        }`}
-                        onClick={() => setActiveTone('cool-slate')}
-                        type="button"
-                      >
-                        <div className="w-full h-10 rounded bg-[#EEF0F2] shadow-inner mb-[0.25rem] flex items-center justify-center">
-                          {activeTone === 'cool-slate' && (
-                            <span className="material-symbols-outlined text-[#000000] text-[1.125rem]">
-                              check
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-medium text-[0.875rem] text-[#1a1c1d] leading-tight">
-                          Cool Slate
-                        </span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">#EEF0F2</span>
-                      </button>
-
-                      {/* Swatch 4: Contrast Ink */}
-                      <button
-                        className={`flex flex-col p-[0.5rem] rounded-lg bg-[#f3f3f4] text-left shadow-sm ${
-                          activeTone === 'contrast-ink' ? 'ring-2 ring-[#000000]' : 'hover:bg-[#eeeeef]'
-                        }`}
-                        onClick={() => setActiveTone('contrast-ink')}
-                        type="button"
-                      >
-                        <div className="w-full h-10 rounded bg-[#111111] shadow-inner mb-[0.25rem] flex items-center justify-center">
-                          {activeTone === 'contrast-ink' && (
-                            <span className="material-symbols-outlined text-[#ffffff] text-[1.125rem]">
-                              check
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-medium text-[0.875rem] text-[#1a1c1d] leading-tight">
-                          Contrast Ink
-                        </span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">#111111</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Backdrop Uploader Card */}
-                  <div className="flex flex-col gap-[0.25rem] pt-[0.25rem]">
-                    <span className="text-[0.75rem] text-[#5f5e61] uppercase tracking-wider">
-                      Custom Background Backdrop
-                    </span>
-                    <div className="p-[1rem] rounded-xl bg-[#f3f3f4] flex flex-col sm:flex-row items-center justify-between gap-[1rem]">
-                      <div className="flex items-center gap-[1rem] w-full sm:w-auto">
-                        <div className="w-20 h-14 rounded-lg bg-[#e8e8e9] overflow-hidden shrink-0 flex items-center justify-center relative">
-                          <div
-                            className="absolute inset-0 bg-cover bg-center grayscale"
-                            style={{
-                              backgroundImage:
-                                "url('https://lh3.googleusercontent.com/aida-public/AB6AXuDIb0e0gpDmmPZi548k6WyszqFE0_-q6cUa73mGi2DJ0TbuC7od-qOb9Y5v7wAa85yBOlKSAS7y0KqGlVLaNUyyv3-svO5ayRA4bl4G9xu8WeArvJVCH2MDRvrj7pC-ml3hRUpUgmX4ROQOLTOI_TJnEX70nQHdYnmn90pkDadYtBxgaZ37pxumQRGFfs7Wi9XzBITtrRqXCGSQHRvMJUIlwQ16_Q5kPpgSUOb1-3o')",
-                            }}
-                          ></div>
-                          <div className="absolute inset-0 bg-black/10"></div>
-                          <span className="material-symbols-outlined text-[#ffffff] relative z-10 text-[1rem]">
-                            wallpaper
-                          </span>
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-semibold text-[1rem] text-[#1a1c1d] truncate">
-                            arch-minimal-04.jpg
-                          </span>
-                          <span className="text-[0.75rem] text-[#5f5e61]">
-                            3840 × 2160 • 1.4 MB JPEG
-                          </span>
-                          <span className="text-[0.75rem] text-[#5f5e61]">Applied opacity: 12% overlay</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-[0.25rem] shrink-0 w-full sm:w-auto justify-end">
-                        <button
-                          className="px-[1rem] py-1.5 rounded-lg bg-[#ffffff] text-[#1a1c1d] font-semibold text-[0.75rem] shadow-sm hover:bg-[#eeeeef] transition-colors"
-                          type="button"
-                        >
-                          Change Photo
-                        </button>
-                        <button
-                          className="p-1.5 rounded-lg text-[#5f5e61] hover:text-[#ba1a1a] hover:bg-[#eeeeef] transition-colors"
-                          title="Remove backdrop"
-                          type="button"
-                        >
-                          <span className="material-symbols-outlined text-[1.25rem]">delete</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Notifications Panel */}
-                <section className="bg-[#ffffff] rounded-xl p-[1.5rem] shadow-sm flex flex-col gap-[1.5rem]">
-                  <div className="flex items-center justify-between">
-                    <div className="flex flex-col">
-                      <h2 className="font-semibold text-[1rem] text-[#1a1c1d]">
-                        Notifications &amp; Academic Reminders
-                      </h2>
-                      <span className="text-[0.75rem] text-[#5f5e61]">
-                        Deliver targeted alerts without notification fatigue
-                      </span>
-                    </div>
-                    <span className="material-symbols-outlined text-[#5f5e61]">notifications_active</span>
-                  </div>
-
-                  <div className="flex flex-col gap-[1rem]">
-                    {/* Item 1 */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[0.5rem] p-[1rem] rounded-lg bg-[#f3f3f4]">
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-[1rem] text-[#1a1c1d]">Study Session Reminders</span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">
-                          Pre-session ping prior to scheduled focus window
-                        </span>
-                      </div>
-                      <div className="relative min-w-[180px]">
-                        <select
-                          className="w-full bg-[#ffffff] text-[#1a1c1d] font-medium text-[0.875rem] px-[1rem] py-2 rounded-lg appearance-none shadow-sm cursor-pointer pr-8 focus:outline-none"
-                          defaultValue="15 min before"
-                        >
-                          <option>15 min before</option>
-                          <option>5 min before</option>
-                          <option>30 min before</option>
-                          <option>1 hour before</option>
-                        </select>
-                        <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-[#5f5e61] text-[1rem]">
-                          expand_more
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Item 2 */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[0.5rem] p-[1rem] rounded-lg bg-[#f3f3f4]">
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-[1rem] text-[#1a1c1d]">Upcoming Deadline Alerts</span>
-                        <span className="text-[0.75rem] text-[#5f5e61]">
-                          Consolidated syllabus assignment overview
-                        </span>
-                      </div>
-                      <div className="relative min-w-[180px]">
-                        <select
-                          className="w-full bg-[#ffffff] text-[#1a1c1d] font-medium text-[0.875rem] px-[1rem] py-2 rounded-lg appearance-none shadow-sm cursor-pointer pr-8 focus:outline-none"
-                          defaultValue="Daily 8:00 AM briefing"
-                        >
-                          <option>Daily 8:00 AM briefing</option>
-                          <option>Daily 6:00 PM recap</option>
-                          <option>Weekly Monday digest</option>
-                          <option>Real-time updates</option>
-                        </select>
-                        <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-[#5f5e61] text-[1rem]">
-                          expand_more
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Item 3 */}
-                    <div className="flex items-start justify-between gap-[1rem] p-[1rem] rounded-lg bg-[#f3f3f4]">
-                      <div className="flex flex-col">
-                        <div className="flex items-center gap-[0.25rem]">
-                          <span className="font-semibold text-[1rem] text-[#1a1c1d]">Urgent Exam Alerts</span>
-                          <span className="text-[0.75rem] px-1.5 py-0.5 rounded bg-[#e8e8e9] text-[#1a1c1d]">
-                            CRITICAL
-                          </span>
-                        </div>
-                        <span className="text-[0.75rem] text-[#5f5e61]">
-                          Trigger high-priority 48-hour exam countdown and seat checks.
-                        </span>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
-                        <input
-                          checked={urgentAlerts}
-                          className="sr-only peer"
-                          onChange={() => setUrgentAlerts(!urgentAlerts)}
-                          type="checkbox"
-                        />
-                        <div className="w-11 h-6 bg-[#e8e8e9] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-[#ffffff] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#ffffff] after:border-[#eeeeef] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#000000]"></div>
-                      </label>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Account Security & Session */}
-                <section className="bg-[#ffffff] rounded-xl p-[1.5rem] shadow-sm flex flex-col gap-[1rem]">
-                  <div className="flex items-center justify-between">
-                    <div className="flex flex-col">
-                      <h2 className="font-semibold text-[1rem] text-[#1a1c1d]">Account Security &amp; Session</h2>
-                      <span className="text-[0.75rem] text-[#5f5e61]">
-                        Authentication protocols and client info
-                      </span>
-                    </div>
-                    <span className="material-symbols-outlined text-[#5f5e61]">security</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-[1rem] pt-[0.25rem]">
-                    {/* 2FA Card */}
-                    <div className="p-[1rem] rounded-lg bg-[#f3f3f4] flex flex-col justify-between gap-[0.5rem]">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-[1rem] text-[#1a1c1d]">Two-Factor Auth</span>
-                        <span className="inline-flex items-center gap-1 text-[0.75rem] px-2 py-0.5 rounded-full bg-[#e8e8e9] text-[#1a1c1d]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#000000]"></span>
-                          ENABLED
-                        </span>
-                      </div>
-                      <span className="text-[0.75rem] text-[#5f5e61]">
-                        Configured using Authenticator App (TOTP)
-                      </span>
-                    </div>
-                  </div>
-                </section>
-              </div>
-            </div>
-          </div>
-        </main>
+function Section({ id, title, description, icon, future = false, children }) {
+  return <section aria-labelledby={id} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-700"><Icon name={icon} size={19} /></span>
+        <div><h2 id={id} className="text-base font-semibold text-gray-900">{title}</h2><p className="mt-1 max-w-md text-sm leading-5 text-gray-500">{description}</p></div>
       </div>
+      {future && <ComingSoon />}
     </div>
-  );
+    {children}
+  </section>
+}
+
+export default function StudyCompassSettings({ timeZone, availabilityError, availabilityLoading, busy = false, onSaveProfile, onProfileLoaded, onSessionExpired }) {
+  const { user } = useSession()
+  const initials = [...user.username].slice(0, 2).join('').toUpperCase()
+  const [profile, setProfile] = useState(null)
+  const [values, setValues] = useState({ username: '', email: '' })
+  const [loading, setLoading] = useState(true)
+  const [retry, setRetry] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [needsReload, setNeedsReload] = useState(false)
+  const [errors, setErrors] = useState({})
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const mounted = useRef(false)
+  const working = useRef(false)
+  const dirty = Boolean(profile && Object.keys(profileInput(values, profile).changes).length)
+
+  useEffect(() => {
+    mounted.current = true
+    document.title = 'StudyCompass | Settings'
+    document.getElementById('settings-heading')?.focus()
+    return () => { mounted.current = false }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    settingsApi.loadProfile(user.id, { signal: controller.signal }).then(saved => {
+      if (controller.signal.aborted) return
+      setProfile(saved)
+      setValues({ username: saved.username, email: saved.email })
+      setLoading(false)
+      setNeedsReload(false)
+      setError('')
+      setErrors({})
+      onProfileLoaded(saved)
+    }).catch(failure => {
+      if (controller.signal.aborted) return
+      if (failure.status === 401) { onSessionExpired(); return }
+      setLoading(false)
+      setNeedsReload(true)
+      setError(failure.message)
+    })
+    return () => controller.abort()
+  }, [user.id, retry, onProfileLoaded, onSessionExpired])
+
+  function change(field, value) {
+    setValues(current => ({ ...current, [field]: value }))
+    setErrors(current => ({ ...current, [field]: '' }))
+    setError('')
+    setMessage('')
+  }
+
+  async function save(event) {
+    event.preventDefault()
+    if (busy || loading || needsReload || working.current || !profile) return
+    const { errors: validation } = profileInput(values, profile)
+    setErrors(validation)
+    setError('')
+    setMessage('')
+    if (Object.keys(validation).length) {
+      document.getElementById(`settings-${Object.keys(validation)[0]}`)?.focus()
+      return
+    }
+    if (!dirty) return
+    working.current = true
+    setSaving(true)
+    try {
+      const saved = await onSaveProfile(values, profile)
+      if (!mounted.current) return
+      setProfile(saved)
+      setValues({ username: saved.username, email: saved.email })
+      setMessage('Profile saved. Use your updated username or email the next time you sign in.')
+    } catch (failure) {
+      if (!mounted.current || failure.status === 401) return
+      const uncertain = !failure.status || failure.status >= 500
+      setNeedsReload(uncertain || Boolean(failure.needsReload))
+      setError(failure.message + (uncertain ? ' Your change may have saved. Reload your profile to check before editing again.' : ''))
+    } finally {
+      working.current = false
+      if (mounted.current) setSaving(false)
+    }
+  }
+
+  return <div className="min-h-screen bg-gray-50 font-sans text-sm text-gray-900 antialiased">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col justify-between border-r border-gray-100 bg-white px-4 py-6 lg:flex">
+      <div className="flex flex-col gap-8">
+        <a href="#/calendar-dashboard" className="flex items-center gap-3 rounded-lg px-2 focus-visible:outline-2">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-950 text-white"><Icon name="compass" size={23} /></span>
+          <span><strong className="text-base tracking-tight">StudyCompass</strong><span className="mt-1 block text-[10px] tracking-[0.2em] text-gray-500">ACADEMIC OS</span></span>
+        </a>
+        <a href="#/syllabus-upload" className={`${actionClass} bg-gray-950 text-white hover:bg-gray-800`}><Icon name="plus" size={18} />Add syllabus</a>
+        <WorkspaceNavigation current="settings" />
+      </div>
+      <div className="flex items-center gap-3 rounded-xl bg-gray-50 p-3">
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-200 font-semibold">{initials}</span>
+        <div className="min-w-0"><p className="truncate font-medium">{user.username}</p><p className="mt-0.5 text-xs text-gray-500">Signed-in account</p></div>
+      </div>
+    </aside>
+
+    <div className="lg:pl-72">
+      <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-3 backdrop-blur-xl md:px-8">
+        <div className="flex items-center gap-2 text-gray-500"><Icon name="settings" size={18} /><span>Workspace settings</span></div>
+        <SessionControls />
+      </header>
+      <WorkspaceNavigation current="settings" mobile />
+
+      <main className="mx-auto max-w-[1400px] px-4 py-8 md:px-8 md:py-10">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div><p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-gray-500">Make room for your best work</p>
+            <h1 id="settings-heading" tabIndex={-1} className="text-3xl font-bold tracking-tight md:text-4xl">Settings</h1>
+            <p className="mt-3 max-w-xl text-base leading-6 text-gray-600">Manage your account and study preferences, all in one place.</p></div>
+          <span className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600">Local demo build</span>
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+          <div className="flex min-w-0 flex-col gap-6 xl:col-span-7">
+            <Section id="settings-account-heading" title="Account" description="Your details follow you across StudyCompass." icon="book">
+              <div className="mb-6 flex items-center gap-4 rounded-xl bg-gray-50 p-4">
+                <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gray-900 text-lg font-semibold text-white">{initials}</span>
+                <div className="min-w-0"><p className="break-all text-lg font-semibold">{user.username}</p><p className="mt-1 break-all text-sm text-gray-500">{user.email}</p></div>
+              </div>
+              {loading && <p className="mb-4 text-gray-600" role="status">Loading your saved profile…</p>}
+              <form onSubmit={save} noValidate aria-busy={loading || saving}>
+                <fieldset disabled={loading || busy || saving || needsReload || !profile}>
+                  <legend className="sr-only">Edit account details</legend>
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div><label htmlFor="settings-username" className="font-medium">Username</label>
+                      <input id="settings-username" name="username" autoComplete="username" spellCheck={false} value={values.username} maxLength={50}
+                        aria-invalid={Boolean(errors.username)} aria-describedby="settings-username-help" onChange={event => change('username', event.target.value)} className={inputClass} />
+                      <p id="settings-username-help" className={`mt-2 text-xs leading-5 ${errors.username ? 'text-red-700' : 'text-gray-500'}`}>{errors.username || '3–50 characters. Letters, numbers, underscores, dots, or hyphens.'}</p>
+                    </div>
+                    <div><label htmlFor="settings-email" className="font-medium">Email address</label>
+                      <input id="settings-email" name="email" type="email" autoComplete="email" spellCheck={false} value={values.email} maxLength={255}
+                        aria-invalid={Boolean(errors.email)} aria-describedby="settings-email-help" onChange={event => change('email', event.target.value)} className={inputClass} />
+                      <p id="settings-email-help" className={`mt-2 text-xs leading-5 ${errors.email ? 'text-red-700' : 'text-gray-500'}`}>{errors.email || 'You can use this email to sign in.'}</p>
+                    </div>
+                  </div>
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <button type="submit" disabled={!dirty} className={`${actionClass} bg-gray-950 text-white hover:bg-gray-800`}>{saving ? 'Saving profile…' : 'Save profile'}</button>
+                    {dirty && <button type="button" className={`${actionClass} border border-gray-200 bg-white hover:bg-gray-50`} onClick={() => {
+                      setValues({ username: profile.username, email: profile.email }); setErrors({}); setError(''); setMessage('')
+                    }}>Cancel edits</button>}
+                    {!dirty && profile && !loading && <span className="flex items-center gap-1.5 text-xs text-gray-500"><Icon name="check" size={14} />Saved to your account</span>}
+                  </div>
+                </fieldset>
+                {message && <p className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm leading-5 text-green-900" role="status">{message}</p>}
+                {error && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-5 text-red-800" role="alert">{error}</p>}
+                {needsReload && <button type="button" disabled={loading || busy || saving} className={`${actionClass} mt-3 border border-gray-300 bg-white hover:bg-gray-50`} onClick={() => {
+                  setLoading(true); setMessage(''); setRetry(current => current + 1)
+                }}>Reload saved profile</button>}
+              </form>
+              <p className="mt-5 border-t border-gray-100 pt-4 text-xs leading-5 text-gray-500">Password changes and two-factor authentication controls are coming in a future release.</p>
+            </Section>
+
+            <Section id="settings-study-heading" title="Study preferences" description="Give your schedule room to breathe." icon="clock">
+              <dl className="rounded-xl border border-gray-200 p-4"><dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{availabilityError ? 'Last loaded time zone' : 'Saved time zone'}</dt>
+                <dd className="mt-2 break-all text-base font-semibold">{timeZone}</dd></dl>
+              {availabilityLoading && <p className="mt-3 text-sm text-gray-600" role="status">Refreshing your study preferences…</p>}
+              {availabilityError && <p className="mt-3 text-sm text-red-700" role="alert">Your availability could not be refreshed. Open Study Availability to reload your saved preferences.</p>}
+              <div className="mt-4 space-y-3 text-sm leading-6 text-gray-600">
+                <p><strong className="font-medium text-gray-900">Blocked time</strong> keeps class, work, and personal commitments out of your study plan.</p>
+                <p><strong className="font-medium text-gray-900">Transition buffers</strong> add 0, 15, 30, or 60 minutes before and after each commitment.</p>
+              </div>
+              <a href="#/onboarding-study-availability" className={`${actionClass} mt-5 border border-gray-300 bg-white hover:bg-gray-50`}>Edit availability<Icon name="right" size={16} /></a>
+              <p className="mt-3 text-xs leading-5 text-gray-500">Existing study sessions stay where they are when you edit availability. Review a new plan to reschedule them.</p>
+            </Section>
+
+            <Section id="settings-help-heading" title="Help & About" description="A little direction for your next study session." icon="compass">
+              <ol className="space-y-4">
+                {[
+                  ['onboarding-study-availability', 'Set your availability', 'Block commitments and leave time between activities.'],
+                  ['syllabus-upload', 'Review your syllabus', 'Enter or review course details and confirm your deadlines.'],
+                  ['study-plan', 'Build your study plan', 'Generate a preview, review the sessions, and approve your plan.'],
+                ].map(([route, title, detail], index) => <li key={route} className="flex gap-3">
+                  <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-medium text-gray-600">{index + 1}</span>
+                  <div><a href={`#/${route}`} className="font-medium underline decoration-gray-300 underline-offset-4 hover:decoration-gray-900 focus-visible:outline-2">{title}</a><p className="mt-1 text-sm leading-5 text-gray-500">{detail}</p></div>
+                </li>)}
+              </ol>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 text-xs text-gray-500"><span>StudyCompass · Local demo build</span><a href={repository} target="_blank" rel="noopener noreferrer" className="font-medium text-gray-700 underline underline-offset-4 focus-visible:outline-2">View project on GitHub</a></div>
+            </Section>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-6 xl:col-span-5">
+            <Section id="settings-appearance-heading" title="Appearance" description="A calm workspace for focused study." icon="settings">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-xl border-2 border-gray-900 bg-white p-3"><div aria-hidden="true" className="mb-3 flex h-12 gap-1 rounded-md border border-gray-200 bg-gray-50 p-1.5"><span className="w-1/4 rounded-sm bg-gray-200" /><span className="flex-1 rounded-sm border border-gray-200 bg-white" /></div><p className="text-sm font-medium">Light</p><p className="mt-1 flex items-center gap-1 text-xs text-gray-500"><Icon name="check" size={12} />Current</p></div>
+                {['Dark', 'System'].map(theme => <button key={theme} type="button" disabled aria-label={`${theme} theme, coming soon`} className="cursor-not-allowed rounded-xl border border-gray-200 bg-gray-50 p-3 text-left">
+                  <span aria-hidden="true" className={`mb-3 block h-12 rounded-md border border-gray-300 ${theme === 'Dark' ? 'bg-gray-800' : 'bg-linear-to-r from-white from-50% to-gray-800 to-50%'}`} />
+                  <span className="block text-sm font-medium text-gray-500">{theme}</span><span className="mt-1 block text-xs text-gray-500">Coming soon</span>
+                </button>)}
+              </div>
+              <p className="mt-4 text-xs leading-5 text-gray-500">Light is the current app theme. Theme switching and custom backgrounds will be available in a future release.</p>
+            </Section>
+
+            <Section id="settings-notifications-heading" title="Notifications" description="Stay ahead of the work that matters." icon="clock" future>
+              <div className="divide-y divide-gray-100">
+                {[
+                  ['Assignment deadlines', 'A heads-up before your coursework is due.'],
+                  ['Study sessions', 'A reminder before a scheduled study block.'],
+                  ['Daily overview', 'A quick look at the day’s assignments and sessions.'],
+                ].map(([label, detail]) => <div key={label} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                  <div><p className="text-sm font-medium">{label}</p><p className="mt-1 text-xs leading-5 text-gray-500">{detail}</p></div>
+                  <button type="button" role="switch" aria-checked={false} aria-label={`${label}, coming soon`} disabled className="mt-1 flex h-6 w-10 shrink-0 cursor-not-allowed items-center rounded-full bg-gray-200 p-1"><span aria-hidden="true" className="h-4 w-4 rounded-full bg-white shadow-sm" /></button>
+                </div>)}
+              </div>
+              <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs leading-5 text-gray-600">Reminders are not sent in this build. Your deadlines and study sessions are available on the calendar.</p>
+            </Section>
+
+            <Section id="settings-integrations-heading" title="Calendar integrations" description="Your study schedule, alongside everything else." icon="calendar" future>
+              <div className="space-y-3">{['Google Calendar', 'Outlook Calendar', 'Apple Calendar'].map(provider => <div key={provider} className="flex items-center gap-3 rounded-xl border border-gray-200 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500"><Icon name="calendar" size={18} /></span>
+                <div className="min-w-0 flex-1"><p className="text-sm font-medium">{provider}</p><p className="mt-1 text-xs text-gray-500">Not connected · Coming soon</p></div>
+              </div>)}</div>
+              <p className="mt-4 text-xs leading-5 text-gray-500">External calendar sync is planned for a future release. Approved study plans are saved to your StudyCompass calendar.</p>
+            </Section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
 }

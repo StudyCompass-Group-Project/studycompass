@@ -86,10 +86,14 @@ that same terminal and switch to the team's Node 24 installation.
   sessions, keeping manual, completed, past, and already-started sessions.
 - Study-plan preview, explicit approval, saved sessions, controlled replacement,
   and study-session completion.
+- Settings with saved username/email editing, shared account identity, the saved
+  time zone, an availability shortcut, and a short workflow guide.
 
 Automatic visual syllabus extraction, external calendar sync, and advanced
-dependency scheduling are deferred. General Settings preferences remain visibly
-labeled previews; password reset, course editing/deletion, and free-form study
+dependency scheduling are deferred. Settings marks theme switching, notifications,
+calendar integrations, and additional account controls as coming soon. These
+previews do not save preferences, send reminders, or claim a connected calendar.
+Password changes/reset, course editing/deletion, and free-form study
 session editing are not wired into this release UI. Change the saved account time
 zone from Study Availability. Original syllabus files are not uploaded by the
 manual-review workflow; reselect a local file if its preview needs restoring.
@@ -104,5 +108,6 @@ Use the [local release checklist](docs/local-release.md#laptop-check-assignment-
 to test assignment editing and persistence, followed by the
 [complete workflow and recording checklist](docs/local-release.md#complete-workflow-and-demo-recording).
 The same document describes planner checks, account isolation, and known
-limitations. Record the demo after these checks pass, then tag the tested commit
+limitations, plus the [Settings check](docs/local-release.md#laptop-check-settings).
+Record the demo after these checks pass, then tag the tested commit
 and publish the official release notes.

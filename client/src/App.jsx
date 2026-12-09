@@ -11,6 +11,8 @@ import AssignmentEditor from './components/assignments/AssignmentEditor.jsx'
 import { readAvailability } from './utils/availability.js'
 import { emptySyllabusState, readSyllabusState, writeSyllabusState } from './utils/syllabus.js'
 import { authApi } from './services/authApi.js'
+import { ApiError } from './services/apiClient.js'
+import { settingsApi } from './services/settingsApi.js'
 import { createAccountStorage, initialWorkspaceRoute, workspaceRoutes } from './utils/accountStorage.js'
 import { SessionContext } from './components/auth/SessionContext.jsx'
 import SessionControls from './components/auth/SessionControls.jsx'
@@ -31,6 +33,13 @@ export default function App() {
   const sessionExpired = useCallback(() => {
     setSession({ status: 'anonymous', user: null, error: 'Your session expired or the signed-in account changed. Please sign in again.' })
     window.location.hash = '/login'
+  }, [])
+  const profileUpdated = useCallback(profile => {
+    setSession(current => {
+      if (current.status !== 'authenticated' || current.user?.id !== profile.id) return current
+      if (current.user.username === profile.username && current.user.email === profile.email) return current
+      return { ...current, user: { id: profile.id, username: profile.username, email: profile.email } }
+    })
   }, [])
 
   useEffect(() => {
@@ -86,17 +95,19 @@ export default function App() {
   // Remount all workspace state when the authenticated account changes. A URL
   // alone never renders protected pages while /me is pending or signed out.
   return <Workspace key={session.user.id} user={session.user} onLogout={logout}
-    onSessionExpired={sessionExpired}
+    onSessionExpired={sessionExpired} onProfileUpdated={profileUpdated}
     logoutPending={logoutPending} logoutError={logoutError} />
 }
 
-function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutError }) {
+function Workspace({ user, onLogout, onSessionExpired, onProfileUpdated, logoutPending, logoutError }) {
   const [storage] = useState(() => createAccountStorage(user.id))
+  const [profilePending, setProfilePending] = useState(false)
+  const profileWorking = useRef(false)
   // One availability source feeds both pages. The planner must use these same
   // blocks with utils/availability.js, rather than maintain a second copy.
   const [previousPreview] = useState(() => readAvailability(storage))
-  const availability = useAvailability(user.id, storage, onSessionExpired, logoutPending)
-  const coursework = useCoursework(user.id, availability.timeZone, availability.loaded, onSessionExpired, logoutPending || availability.pending)
+  const availability = useAvailability(user.id, storage, onSessionExpired, logoutPending || profilePending)
+  const coursework = useCoursework(user.id, availability.timeZone, availability.loaded, onSessionExpired, logoutPending || availability.pending || profilePending)
   const [syllabus, setSyllabus] = useState(() => readSyllabusState(storage))
   const [sourceFile, setSourceFile] = useState(null)
   const [syllabusSaveError, setSyllabusSaveError] = useState('')
@@ -109,7 +120,28 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   const [assignmentEditor, setAssignmentEditor] = useState(null)
   const [requestedRoute, setRoute] = useState(() => workspaceRoutes.includes(routeFromHash()) ? routeFromHash() : null)
   const route = requestedRoute ?? entryRoute
-  const assignmentBusy = logoutPending || availability.pending || coursework.pendingSave || coursework.loading || coursework.needsReload || !coursework.loaded || Boolean(coursework.error)
+  const assignmentBusy = logoutPending || profilePending || availability.pending || coursework.pendingSave || coursework.loading || coursework.needsReload || !coursework.loaded || Boolean(coursework.error)
+
+  async function saveProfile(values, original) {
+    if (profileWorking.current || logoutPending || availability.pending || coursework.pendingSave) {
+      throw new ApiError('Wait for the current save or sign-out to finish.', 400)
+    }
+    profileWorking.current = true
+    setProfilePending(true)
+    try {
+      const saved = await settingsApi.saveProfile(user.id, values, original)
+      // This stays mounted if the user navigates while saving. Update the shared
+      // identity without remounting coursework or discarding a syllabus draft.
+      onProfileUpdated(saved)
+      return saved
+    } catch (error) {
+      if (error.status === 401) onSessionExpired()
+      throw error
+    } finally {
+      profileWorking.current = false
+      setProfilePending(false)
+    }
+  }
 
   function editAssignment(id) {
     if (assignmentBusy) return
@@ -168,7 +200,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   }
 
   function updateDraft(draft) {
-    if (coursework.pendingSave) return 'Wait for the current approval to finish before starting another review.'
+    if (coursework.pendingSave || profileWorking.current) return 'Wait for the current save to finish before starting another review.'
     if (syllabus.error) return syllabus.error
     return saveSyllabus({ ...syllabus, draft }, true)
   }
@@ -190,16 +222,16 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
   }
 
   function logout() {
-    if (availability.pending || coursework.pendingSave) return
+    if (availability.pending || coursework.pendingSave || profileWorking.current) return
     if (syllabusSaveError && !window.confirm('Your latest syllabus edits could not be saved. Sign out and discard those unsaved edits?')) return
     return onLogout()
   }
 
-  return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError, operationPending: availability.pending || coursework.pendingSave }}>
+  return <SessionContext.Provider value={{ user, onLogout: logout, logoutPending, logoutError, operationPending: availability.pending || coursework.pendingSave || profilePending }}>
     {renderPage()}
     {assignmentEditor && <AssignmentEditor key={assignmentEditor.assignment?.id ?? 'new'} {...assignmentEditor}
       courses={coursework.courses} sessions={coursework.sessions} timeZone={availability.timeZone}
-      busy={logoutPending || availability.pending || coursework.pendingSave || coursework.loading}
+      busy={logoutPending || profilePending || availability.pending || coursework.pendingSave || coursework.loading}
       needsReload={coursework.needsReload} onReload={coursework.reload}
       onSave={saveAssignment} onComplete={coursework.completeAssignment} onDelete={coursework.deleteAssignment}
       onClose={() => setAssignmentEditor(null)} />}
@@ -218,9 +250,12 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
       loading={coursework.loading} error={coursework.error} onReload={coursework.reload}
       onAddAssignment={addAssignment} onEditAssignment={editAssignment} assignmentBusy={assignmentBusy} message={coursework.message}
       timeZone={availability.timeZone} onViewCourse={course => { setSelectedCourse(courseLabel(course)); setCalendarStart(null); window.location.hash = '/calendar-dashboard' }} />
-    if (route === 'settings') return <StudyCompassSettings />
+    if (route === 'settings') return <StudyCompassSettings timeZone={availability.timeZone}
+      availabilityError={availability.error} availabilityLoading={availability.loading}
+      busy={logoutPending || profilePending || availability.pending || coursework.pendingSave}
+      onSaveProfile={saveProfile} onProfileLoaded={onProfileUpdated} onSessionExpired={onSessionExpired} />
     if (route === 'study-plan') return <StudyPlan data={coursework} timeZone={availability.timeZone}
-      busy={logoutPending || availability.pending || availability.loading || Boolean(availability.error)}
+      busy={logoutPending || profilePending || availability.pending || availability.loading || Boolean(availability.error)}
       onSaved={start => { setSelectedCourse('all'); setCalendarStart(start ? localDateTime(start, availability.timeZone).date : null); window.location.hash = '/calendar-dashboard' }} />
     if (route === 'calendar-dashboard') {
       const events = [...coursework.events, ...coursework.studyEvents]
@@ -236,7 +271,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
           onCompleteSession={coursework.completeSession}
           onEditAssignment={editAssignment} onAddAssignment={() => addAssignment()}
           canAddAssignment={coursework.courses.length > 0} assignmentBusy={assignmentBusy}
-          sessionBusy={coursework.pendingSave || coursework.needsReload || coursework.loading || availability.pending || logoutPending}
+          sessionBusy={coursework.pendingSave || coursework.needsReload || coursework.loading || availability.pending || logoutPending || profilePending}
           syllabusEnabled
           availability={availability.blocks}
           error={availability.error || coursework.error}
@@ -258,7 +293,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
       if (route === 'syllabus-review' && !syllabus.error)
         return <SyllabusManualReview key={draft?.id ?? 'empty'} draft={draft} file={sourceFile} onFile={setSourceFile}
           onChange={updateDraft} onApprove={confirmReview} saveError={syllabusSaveError}
-          busy={coursework.pendingSave || logoutPending || availability.pending} timeZone={availability.timeZone} />
+          busy={coursework.pendingSave || logoutPending || availability.pending || profilePending} timeZone={availability.timeZone} />
       return <OnboardingSyllabusUpload draft={draft} loadError={syllabus.error}
         timeZone={availability.timeZone}
         previousCourses={syllabus.courses.filter(record => !alreadyApplied(record))}
@@ -270,7 +305,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
           return error
         }}
         onReady={(draft, file) => {
-          if (coursework.pendingSave) return 'Wait for the current approval to finish before starting another review.'
+          if (coursework.pendingSave || profileWorking.current) return 'Wait for the current save to finish before starting another review.'
           const error = updateDraft(draft)
           setSourceFile(file)
           if (!error) window.location.hash = '/syllabus-review'
@@ -283,7 +318,7 @@ function Workspace({ user, onLogout, onSessionExpired, logoutPending, logoutErro
           key={availability.version}
           availability={availability}
           previousPreview={previousPreview.blocks}
-          signingOut={logoutPending || coursework.pendingSave}
+          signingOut={logoutPending || coursework.pendingSave || profilePending}
           onSave={availability.save}
           onRemove={availability.remove}
           onReload={availability.reload}
